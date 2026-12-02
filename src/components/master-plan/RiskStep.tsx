@@ -4,9 +4,12 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { DonutChart } from '../charts/DonutChart';
+import { resolveSliceColor } from '../charts/chartPrimitives';
 import { FormSection } from '../ui/FormSection';
 import { ASSET_COLORS, ASSET_LABELS } from '../../lib/constants';
 import type { MasterPlanInputs, RiskProfile, AssetCategory } from '../../types';
+
+const formatPercentValue = (value: number) => `${Math.round(value)}%`;
 
 interface RiskStepProps {
   inputs: MasterPlanInputs;
@@ -159,12 +162,12 @@ export const RiskStep = ({
           <div>
             <span className="text-xs font-semibold text-ink">Policy targets</span>
             <div className="h-44 mt-3">
-              <DonutChart data={targetChartData} />
+              <DonutChart data={targetChartData} className="h-full w-full relative" innerRadius={54} outerRadius={80} showLegend={false} format={formatPercentValue} />
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-4 text-[11px] text-muted">
-              {targetChartData.map((d) => (
+              {targetChartData.map((d, index) => (
                 <span key={d.name} className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: d.color }} aria-hidden="true" />
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: resolveSliceColor(d.name, d.color, index) }} aria-hidden="true" />
                   {d.name} <span className="font-mono tabular-nums text-ink">{d.value}%</span>
                 </span>
               ))}
@@ -176,12 +179,12 @@ export const RiskStep = ({
             {actualChartData.length > 0 ? (
               <>
                 <div className="h-44 mt-3">
-                  <DonutChart data={actualChartData} />
+                  <DonutChart data={actualChartData} className="h-full w-full relative" innerRadius={54} outerRadius={80} showLegend={false} format={formatPercentValue} />
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-4 text-[11px] text-muted">
-                  {actualChartData.map((d) => (
+                  {actualChartData.map((d, index) => (
                     <span key={d.name} className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: d.color }} aria-hidden="true" />
+                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: resolveSliceColor(d.name, d.color, index) }} aria-hidden="true" />
                       {d.name} <span className="font-mono tabular-nums text-ink">{d.value}%</span>
                     </span>
                   ))}

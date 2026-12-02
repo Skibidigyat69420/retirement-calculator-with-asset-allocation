@@ -19,9 +19,13 @@ interface DonutChartProps {
   innerRadius?: number;
   outerRadius?: number;
   className?: string;
+  /** Hide the built-in legend when the caller renders its own. */
+  showLegend?: boolean;
+  /** Formats tooltip values and the centre total. Defaults to compact currency. */
+  format?: (value: number) => string;
 }
 
-export const DonutChart = ({ data, innerRadius = 60, outerRadius = 90, className }: DonutChartProps) => {
+export const DonutChart = ({ data, innerRadius = 60, outerRadius = 90, className, showLegend = true, format = formatCurrencyCompact }: DonutChartProps) => {
   const total = data.reduce((acc, d) => acc + d.value, 0);
 
   if (total <= 0) {
@@ -53,26 +57,28 @@ export const DonutChart = ({ data, innerRadius = 60, outerRadius = 90, className
           </Pie>
           <Tooltip
             formatter={(value: any, name: any) => [
-              formatCurrencyCompact(typeof value === 'number' ? value : Number(value)),
+              format(typeof value === 'number' ? value : Number(value)),
               String(name),
             ]}
             contentStyle={TOOLTIP_STYLE}
             itemStyle={TOOLTIP_ITEM_STYLE}
             labelStyle={TOOLTIP_LABEL_STYLE}
           />
-          <Legend
-            verticalAlign="bottom"
-            height={48}
-            iconType="circle"
-            iconSize={8}
-            wrapperStyle={LEGEND_WRAPPER_STYLE}
-          />
+          {showLegend && (
+            <Legend
+              verticalAlign="bottom"
+              height={48}
+              iconType="circle"
+              iconSize={8}
+              wrapperStyle={LEGEND_WRAPPER_STYLE}
+            />
+          )}
         </PieChart>
       </ResponsiveContainer>
-      <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ bottom: 48 }}>
+      <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ bottom: showLegend ? 48 : 0 }}>
         <div className="text-center">
           <div className="text-xs font-medium text-muted">Total</div>
-          <div className="text-sm font-mono tabular-nums text-ink">{formatCurrencyCompact(total)}</div>
+          <div className="text-sm font-mono tabular-nums text-ink">{format(total)}</div>
         </div>
       </div>
     </div>

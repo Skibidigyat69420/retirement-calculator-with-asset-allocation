@@ -601,7 +601,8 @@ export function IPSWorkspacePage() {
     setSaving(true);
     try {
       const clientName = inputs.client.name || activeClient?.name || 'Untitled';
-      await saveCurrentPlan(`${clientName} IPS Mandate`);
+      // Save into the household's plan; a failed save has already shown its error.
+      if (!await saveCurrentPlan()) return;
       updateActiveCRMClient({
         name: clientName,
         currentAge: inputs.currentAge,

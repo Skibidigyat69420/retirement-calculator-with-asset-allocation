@@ -206,12 +206,8 @@ export const MasterPlan = ({ defaultStep = 'profile' }: { defaultStep?: string }
 
   const handleSave = async () => {
     setSaveStatus('saving');
-    try {
-      await saveCurrentPlan();
-      setSaveStatus('saved');
-    } catch {
-      setSaveStatus('error');
-    }
+    const saved = await saveCurrentPlan();
+    setSaveStatus(saved ? 'saved' : 'error');
   };
 
   const handleDeleteAsset = (id: string) => {

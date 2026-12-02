@@ -11,8 +11,10 @@ export interface PlanBundle {
 }
 
 function createPlanId(): string {
+  // The "local-" prefix tells the backend store this plan does not exist on
+  // the server yet, so it is created instead of patched (which would 404).
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return crypto.randomUUID();
+    return `local-${crypto.randomUUID()}`;
   }
   return `plan-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }

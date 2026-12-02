@@ -101,7 +101,12 @@ interface CalculatorContextType {
   showToast: (message: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   savedPlans: StoredPlan[];
   refreshSavedPlans: () => Promise<void>;
-  saveCurrentPlan: (name?: string) => Promise<void>;
+  /**
+   * Saves the plan. Without a name it records a new version of the household's
+   * current plan; with a name it saves a separate, named plan. Resolves to
+   * whether the save succeeded (failures are also shown as a toast).
+   */
+  saveCurrentPlan: (name?: string) => Promise<boolean>;
   loadSavedPlan: (id: string) => Promise<void>;
   deleteSavedPlan: (id: string) => Promise<void>;
   decisionHistory: DecisionLogEntry[];
@@ -380,10 +385,11 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
         let plan = plans.data[0] ? await getPlan(plans.data[0].id) : null;
         if (!plan && backendEnabled) {
           try {
-            const newPlan = await createPlan(activeClientId, {
-              name: `${client.preferredName || client.firstName || 'Client'}'s Master Plan`,
-            });
-            plan = await getPlan(newPlan.id);
+            const newPlanId = await createInitialPlanOnce(
+              activeClientId,
+              `${client.preferredName || client.firstName || 'Client'}'s Master Plan`,
+            );
+            plan = await getPlan(newPlanId);
           } catch (e) {
             console.warn('Could not auto-initialize client plan on backend:', e);
           }
@@ -659,15 +665,8 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     if (!backendEnabled || !activeClientId || !backendLoadedRef.current || backendHydratingRef.current || !backendPlanIdRef.current) return;
     const timer = setTimeout(() => {
-      const { monthlyExpenditure: _total, ...fullSnapshot } = inputs;
-      const versionSnapshot = {
-        ...fullSnapshot,
-        inputs: fullSnapshot,
-        manualTargets,
-        manualAllocationPolicy,
-        riskAnswers,
-      };
-      void createPlanVersion(backendPlanIdRef.current as string, versionSnapshot as unknown as Record<string, unknown>)
+      const versionSnapshot = buildVersionSnapshot(inputs, riskAnswers, manualTargets, manualAllocationPolicy);
+      void createPlanVersion(backendPlanIdRef.current as string, versionSnapshot)
         .catch((error) => console.warn('Plan version save failed:', error));
     }, 700);
     return () => clearTimeout(timer);
@@ -980,19 +979,33 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
     }
   }, []);
 
-  const saveCurrentPlan = useCallback(async (name?: string) => {
+  const saveCurrentPlan = useCallback(async (name?: string): Promise<boolean> => {
     try {
-      const result = await savePlan({ inputs, assumptions, riskAnswers, manualTargets, manualAllocationPolicy }, undefined, name);
-      if (result.success) {
-        showToast(name ? `Saved plan: ${name}` : 'Plan saved to cloud', 'success');
-        await refreshSavedPlans();
-      } else {
-        showToast(result.error || 'Failed to save plan', 'error');
+      // A household opened from the backend already has a plan: record a new
+      // version of it rather than creating another plan on every save.
+      const currentPlanId = backendPlanIdRef.current;
+      if (!name && backendEnabled && activeClientId && currentPlanId && backendLoadedRef.current) {
+        await createPlanVersion(
+          currentPlanId,
+          buildVersionSnapshot(inputs, riskAnswers, manualTargets, manualAllocationPolicy),
+          assumptions as unknown as Record<string, unknown>,
+        );
+        showToast('Plan saved to cloud', 'success');
+        return true;
       }
+      const result = await savePlan({ inputs, assumptions, riskAnswers, manualTargets, manualAllocationPolicy }, undefined, name);
+      if (!result.success) {
+        showToast(result.error || 'Failed to save plan', 'error');
+        return false;
+      }
+      showToast(name ? `Saved plan: ${name}` : 'Plan saved', 'success');
+      await refreshSavedPlans();
+      return true;
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save plan', 'error');
+      return false;
     }
-  }, [inputs, assumptions, riskAnswers, manualTargets, manualAllocationPolicy, showToast, refreshSavedPlans]);
+  }, [inputs, assumptions, riskAnswers, manualTargets, manualAllocationPolicy, showToast, refreshSavedPlans, backendEnabled, activeClientId]);
 
   const loadSavedPlan = useCallback(async (id: string) => {
     try {
@@ -1493,3 +1506,27 @@ export const useCalculator = () => {
   if (!ctx) throw new Error('useCalculator must be used within CalculatorProvider');
   return ctx;
 };
+
+/** The snapshot stored on each plan version: flat fields plus a nested copy for older readers. */
+function buildVersionSnapshot(
+  inputs: MasterPlanInputs,
+  riskAnswers: RiskAnswers,
+  manualTargets: Record<AssetCategory, number> | null,
+  manualAllocationPolicy: ManualAllocationPolicy | null,
+): Record<string, unknown> {
+  const { monthlyExpenditure: _total, ...fullSnapshot } = inputs;
+  return { ...fullSnapshot, inputs: fullSnapshot, manualTargets, manualAllocationPolicy, riskAnswers };
+}
+
+// A household with no plan gets one on first open. Share the in-flight request
+// so a remount (React StrictMode, quick client switches) cannot create two.
+const initialPlanRequests = new Map<string, Promise<string>>();
+function createInitialPlanOnce(clientId: string, name: string): Promise<string> {
+  let request = initialPlanRequests.get(clientId);
+  if (!request) {
+    request = createPlan(clientId, { name }).then((plan) => plan.id);
+    initialPlanRequests.set(clientId, request);
+    request.catch(() => initialPlanRequests.delete(clientId));
+  }
+  return request;
+}
