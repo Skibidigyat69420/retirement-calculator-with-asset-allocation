@@ -353,6 +353,61 @@ test('risk-profile workflow requires explicit review and never lets stale edits 
   }
 });
 
+test('client confirmation covers the current reviewed profile only', async () => {
+  const app = await buildApp(createInMemoryStore());
+  try {
+    const login = await request(app, { method: 'POST', url: '/api/v1/auth/dev-login', payload: { email: 'adviser@soundthesis.local' } });
+    const headers = { authorization: `Bearer ${login.body.token}`, 'x-organization-id': login.body.memberships[0].organizationId };
+    const client = await request(app, { method: 'POST', url: '/api/v1/clients', headers, payload: { firstName: 'Confirm', lastName: 'Client' } });
+    const base = `/api/v1/clients/${client.body.id}/risk-profile`;
+    const complete = (value: number) => ({
+      'time-horizon-main': value, 'time-horizon-retirement': value, 'loss-reaction': value, 'drawdown-tolerance': value,
+      'income-stability': value, 'net-worth-income': value, experience: value, 'understanding-risk': value,
+      'emergency-fund': value, 'liquidity-needs': value, 'goal-timing-flexibility': value, 'past-behavior': value,
+      'regret-reaction': value, 'portfolio-concentration': value,
+    });
+
+    const link = await request(app, { method: 'POST', url: `/api/v1/clients/${client.body.id}/risk-assessments`, headers, payload: {} });
+    const token = link.body.accessToken;
+    await request(app, { method: 'POST', url: `/api/v1/public/risk-assessments/${token}/submit`, payload: { answers: complete(10) } });
+
+    // Not reviewed yet: nothing to confirm and no reviewed answers shared.
+    const beforeReview = await request(app, { method: 'GET', url: `/api/v1/public/risk-assessments/${token}` });
+    assert.equal(beforeReview.body.reviewedAnswers, null);
+    assert.equal((await request(app, { method: 'POST', url: `/api/v1/public/risk-assessments/${token}/confirm` })).response.statusCode, 409);
+
+    // The adviser corrects one answer, then reviews. The client sees the corrected profile.
+    const submitted = await request(app, { method: 'GET', url: base, headers });
+    const corrected = { ...complete(10), experience: 3 };
+    await request(app, { method: 'PUT', url: base, headers, payload: { answers: corrected, expectedVersion: submitted.body.version } });
+    await request(app, { method: 'POST', url: `${base}/reviewed`, headers });
+    const reviewed = await request(app, { method: 'GET', url: `/api/v1/public/risk-assessments/${token}` });
+    assert.deepEqual(reviewed.body.reviewedAnswers, corrected);
+    assert.deepEqual(reviewed.body.answers, complete(10));
+    const confirmed = await request(app, { method: 'POST', url: `/api/v1/public/risk-assessments/${token}/confirm` });
+    assert.equal(confirmed.response.statusCode, 200);
+    assert.ok(confirmed.body.clientConfirmedAt);
+
+    // Any later change to the answers clears the confirmation.
+    const afterConfirm = await request(app, { method: 'GET', url: base, headers });
+    const edited = await request(app, { method: 'PUT', url: base, headers, payload: { answers: complete(3), expectedVersion: afterConfirm.body.version } });
+    assert.equal(edited.body.clientConfirmedAt, null);
+
+    // A newer questionnaire supersedes the old link: it keeps its own answers
+    // but can no longer see or confirm the household profile.
+    await request(app, { method: 'POST', url: `/api/v1/clients/${client.body.id}/risk-assessments`, headers, payload: {} });
+    const oldLink = await request(app, { method: 'GET', url: `/api/v1/public/risk-assessments/${token}` });
+    assert.equal(oldLink.response.statusCode, 200);
+    assert.equal(oldLink.body.workflowStatus, null);
+    assert.equal(oldLink.body.reviewedAnswers, null);
+    const staleConfirm = await request(app, { method: 'POST', url: `/api/v1/public/risk-assessments/${token}/confirm` });
+    assert.equal(staleConfirm.response.statusCode, 409);
+    assert.equal(staleConfirm.body.error.code, 'RISK_ASSESSMENT_SUPERSEDED');
+  } finally {
+    await app.close();
+  }
+});
+
 test('client drafts do not inject hardcoded sample households into a practice', async () => {
   const app = await buildApp(createInMemoryStore());
   try {

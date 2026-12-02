@@ -128,6 +128,12 @@ function publicRiskAssessmentResponse(assessment: RiskAssessment, profile?: Clie
     revokedAt: assessment.revokedAt,
     workflowStatus: profile?.workflowStatus ?? null,
     clientConfirmedAt: profile?.clientConfirmedAt ?? null,
+    // Once reviewed, the client sees (and confirms) the profile the adviser
+    // signed off, which may include corrections to their submission. Only
+    // risk answers and the verdict are shared, never adviser notes.
+    reviewedAnswers: profile && ['reviewed', 'applied'].includes(profile.workflowStatus) ? profile.answers : null,
+    reviewedRiskScore: profile && ['reviewed', 'applied'].includes(profile.workflowStatus) ? profile.riskScore : null,
+    reviewedRiskVerdict: profile && ['reviewed', 'applied'].includes(profile.workflowStatus) ? profile.riskVerdict : null,
     completedAt: assessment.completedAt,
     createdAt: assessment.createdAt,
     updatedAt: assessment.updatedAt,
@@ -393,6 +399,16 @@ export async function buildApp(store: AppStore = createStore()) {
 
   app.get('/api/v1/fx/rates', async () => getInrFxRates());
 
+  // The household profile only belongs to a link while that link is the
+  // household's current questionnaire. An older link keeps showing its own
+  // answers but cannot see or confirm a later profile.
+  async function currentProfileForAssessment(assessment: RiskAssessment) {
+    const links = await store.listRiskAssessments(assessment.organizationId, assessment.clientId);
+    const current = links.find((link) => link.status !== 'revoked');
+    if (current?.id !== assessment.id) return null;
+    return store.getClientRiskProfile(assessment.organizationId, assessment.clientId);
+  }
+
   // Public, bearer-link risk profiler. The token is never persisted in clear
   // text and no client identity, plan, allocation or practice data is exposed.
   app.get('/api/v1/public/risk-assessments/:token', async (request, reply) => {
@@ -402,7 +418,7 @@ export async function buildApp(store: AppStore = createStore()) {
     if (!assessment) return error(reply, 404, 'RISK_ASSESSMENT_NOT_FOUND', 'This risk questionnaire link is not available.');
     if (assessment.status === 'expired') return error(reply, 410, 'RISK_ASSESSMENT_EXPIRED', 'This risk questionnaire link has expired.');
     if (assessment.status === 'revoked') return error(reply, 410, 'RISK_ASSESSMENT_REVOKED', 'This risk questionnaire link has been revoked.');
-    return publicRiskAssessmentResponse(assessment, await store.getClientRiskProfile(assessment.organizationId, assessment.clientId));
+    return publicRiskAssessmentResponse(assessment, await currentProfileForAssessment(assessment));
   });
 
   // A client can safely pause and resume the bearer-link questionnaire. Draft
@@ -448,15 +464,16 @@ export async function buildApp(store: AppStore = createStore()) {
       subjectId: assessment.id,
       metadata: { clientId: assessment.clientId },
     });
-    return publicRiskAssessmentResponse(assessment, await store.getClientRiskProfile(assessment.organizationId, assessment.clientId));
+    return publicRiskAssessmentResponse(assessment, await currentProfileForAssessment(assessment));
   });
 
   app.post('/api/v1/public/risk-assessments/:token/confirm', async (request, reply) => {
     const { token } = z.object({ token: z.string().min(32).max(256) }).parse(request.params);
     const assessment = await store.getRiskAssessmentByTokenHash(tokenHash(token));
     if (!assessment || assessment.status !== 'completed') return error(reply, 410, 'RISK_ASSESSMENT_UNAVAILABLE', 'This completed questionnaire is unavailable.');
-    const profile = await store.getClientRiskProfile(assessment.organizationId, assessment.clientId);
-    if (!profile || !['reviewed', 'applied'].includes(profile.workflowStatus)) return error(reply, 409, 'RISK_PROFILE_NOT_REVIEWED', 'Your adviser has not reviewed this profile yet.');
+    const profile = await currentProfileForAssessment(assessment);
+    if (!profile) return error(reply, 409, 'RISK_ASSESSMENT_SUPERSEDED', 'This questionnaire has been replaced by a newer one from your adviser.');
+    if (!['reviewed', 'applied'].includes(profile.workflowStatus)) return error(reply, 409, 'RISK_PROFILE_NOT_REVIEWED', 'Your adviser has not reviewed this profile yet.');
     const confirmed = await store.confirmClientRiskProfile(assessment.organizationId, assessment.clientId);
     await store.recordAuditEvent({ organizationId: assessment.organizationId, actorUserId: null, eventType: 'risk_profile.client_confirmed', subjectType: 'risk_profile', subjectId: confirmed!.id, metadata: { clientId: assessment.clientId } });
     return publicRiskAssessmentResponse(assessment, confirmed);

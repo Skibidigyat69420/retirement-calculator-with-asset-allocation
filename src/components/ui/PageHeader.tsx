@@ -1,5 +1,7 @@
 import type React from 'react';
+import { motion } from 'framer-motion';
 import { cn } from '../../lib/utils';
+import { fadeUp, stagger } from '../../lib/motion';
 
 export interface PageHeaderProps {
   title: string;
@@ -15,6 +17,11 @@ const titleStyles = {
   compact: 'text-lg font-semibold tracking-tight text-ink',
 };
 
+/**
+ * Page title block. Eyebrow, title, description and actions arrive in a
+ * short cascade, and the rule underneath draws in, so every page opens
+ * with the same calm, recognisable gesture.
+ */
 export const PageHeader = ({
   title,
   description,
@@ -23,27 +30,36 @@ export const PageHeader = ({
   variant = 'standard',
 }: PageHeaderProps) => {
   return (
-    <div
+    <motion.div
+      initial="hidden"
+      animate="show"
+      variants={stagger(0.07)}
       className={cn(
-        'flex flex-col gap-4',
+        'relative flex flex-col gap-4',
         variant === 'compact' ? 'pb-4 mb-4' : 'pb-7 mb-8',
-        variant === 'standard' && 'border-b border-border',
       )}
     >
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div className="min-w-0">
-          {eyebrow && <div className="eyebrow mb-2">{eyebrow}</div>}
-          <h1 className={titleStyles[variant]}>{title}</h1>
+          {eyebrow && <motion.div variants={fadeUp} className="eyebrow mb-2">{eyebrow}</motion.div>}
+          <motion.h1 variants={fadeUp} className={titleStyles[variant]}>{title}</motion.h1>
           {description && (
-          <p className="mt-2 max-w-[68ch] text-sm sm:text-[15px] text-muted leading-relaxed">
+            <motion.p variants={fadeUp} className="mt-2 max-w-[68ch] text-sm sm:text-[15px] text-muted leading-relaxed">
               {description}
-            </p>
+            </motion.p>
           )}
         </div>
         {actions && (
-          <div className="shrink-0 flex flex-wrap items-center gap-2 sm:pb-0.5">{actions}</div>
+          <motion.div variants={fadeUp} className="shrink-0 flex flex-wrap items-center gap-2 sm:pb-0.5">{actions}</motion.div>
         )}
       </div>
-    </div>
+      {variant === 'standard' && (
+        <motion.span
+          aria-hidden="true"
+          className="page-header-rule"
+          variants={{ hidden: { scaleX: 0 }, show: { scaleX: 1, transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] } } }}
+        />
+      )}
+    </motion.div>
   );
 };

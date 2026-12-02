@@ -29,6 +29,9 @@ export function PublicRiskProfiler() {
   const [submitting, setSubmitting] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const savedDraftRef = useRef<string | null>(null);
+  // Set while submitting (and after): a late draft save must not replace
+  // the submitted record or be sent after the questionnaire is complete.
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (!token) return;
@@ -60,9 +63,11 @@ export function PublicRiskProfiler() {
     const serialized = JSON.stringify({ answers, answerDetails });
     if (savedDraftRef.current === serialized) return;
     const timer = window.setTimeout(() => {
+      if (submittingRef.current) return;
       setSavingDraft(true);
       void savePublicRiskAssessmentDraft(token, answers, answerDetails)
         .then((record) => {
+          if (submittingRef.current) return;
           savedDraftRef.current = JSON.stringify({ answers: record.answers, answerDetails: record.answerDetails ?? {} });
           setAssessment(record);
         })
@@ -77,6 +82,7 @@ export function PublicRiskProfiler() {
 
   const submit = async () => {
     if (!isComplete(answers) || submitting) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -86,11 +92,19 @@ export function PublicRiskProfiler() {
       setAnswerDetails(record.answerDetails ?? {});
       setScreen('report');
     } catch (cause) {
+      submittingRef.current = false;
       setError(cause instanceof ApiRequestError ? cause.message : 'Your responses could not be saved. Please try again.');
     } finally {
       setSubmitting(false);
     }
   };
+
+  // After review, show the profile the adviser signed off, since that is
+  // what the client is asked to confirm.
+  const reportAnswers = (assessment?.reviewedAnswers ?? answers) as RiskAnswers;
+  const adjustedCount = assessment?.reviewedAnswers
+    ? Object.keys(assessment.reviewedAnswers).filter((id) => assessment.reviewedAnswers?.[id] !== answers[id]).length
+    : 0;
 
   return (
     <main className="min-h-screen bg-canvas px-4 py-6 text-ink sm:px-6 sm:py-10">
@@ -142,7 +156,7 @@ export function PublicRiskProfiler() {
           </>
         )}
 
-        {screen === 'report' && <><ClientRiskReport answers={answers} />{assessment?.workflowStatus && ['reviewed', 'applied'].includes(assessment.workflowStatus) && <ClientConfirmation token={token} confirmedAt={assessment.clientConfirmedAt} onConfirmed={(record) => setAssessment(record)} />}{assessment?.workflowStatus === 'submitted' && <p className="mx-auto mt-6 max-w-2xl rounded-lg border border-border bg-raised p-4 text-sm text-muted">Your adviser has received your assessment and will review it before it is applied to your plan.</p>}</>}
+        {screen === 'report' && <>{adjustedCount > 0 && <p className="mb-6 rounded-lg border border-accent/30 bg-accent-soft p-4 text-sm text-ink">Your adviser adjusted {adjustedCount === 1 ? 'one of your answers' : `${adjustedCount} of your answers`} while reviewing your profile. The profile below includes those changes; please check it before confirming.</p>}<ClientRiskReport answers={reportAnswers} />{assessment?.workflowStatus && ['reviewed', 'applied'].includes(assessment.workflowStatus) && <ClientConfirmation token={token} confirmedAt={assessment.clientConfirmedAt} onConfirmed={(record) => setAssessment(record)} />}{assessment?.workflowStatus === 'submitted' && <p className="mx-auto mt-6 max-w-2xl rounded-lg border border-border bg-raised p-4 text-sm text-muted">Your adviser has received your assessment and will review it before it is applied to your plan.</p>}</>}
       </div>
     </main>
   );

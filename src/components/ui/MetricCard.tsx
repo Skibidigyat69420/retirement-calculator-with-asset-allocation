@@ -1,5 +1,6 @@
 import type React from 'react';
 import { cn } from '../../lib/utils';
+import { CountUpText } from './CountUpText';
 
 export interface MetricCardProps {
   label: string;
@@ -64,7 +65,7 @@ export const MetricCard = ({
               valueColors[variant],
             )}
           >
-            {value}
+            <CountUpText text={value} />
           </div>
         </div>
         {icon && (

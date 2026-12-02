@@ -27,6 +27,11 @@ The main adviser application remains on the primary hostname; client links use
   signs a profile off; an adviser edit to a reviewed or applied profile
   returns it to draft. Edits carry the profile version they were based on, so
   a stale page cannot overwrite a newer client submission (HTTP 409).
+- **Client confirmation:** after review, the client link shows the reviewed
+  profile (including any adviser corrections, flagged to the client) and asks
+  the client to confirm it. Any later answer change or a new review clears the
+  confirmation. Only the household's current link can see or confirm the
+  profile; an older link keeps showing just its own submitted answers.
 - **Portable transfer (exception path):** the adviser desk can export a
   signed, risk-only transfer code and a receiving adviser can import it into a
   selected household. The code carries no client name, email, plan, allocation

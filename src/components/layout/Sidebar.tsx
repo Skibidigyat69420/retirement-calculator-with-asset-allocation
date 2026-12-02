@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, PanelLeftClose, PanelLeftOpen, X, ArrowLeftRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { cn } from '../../lib/utils';
 import { chapterMenuItems, chapterNavItems, navItems, type ChapterNavItem, type NavItem } from './navItems';
 import { Lockup, LogoMark } from './BrandMark';
@@ -28,9 +29,11 @@ interface NavLinkProps {
   collapsed?: boolean;
   onClick?: () => void;
   active?: boolean;
+  /** Links sharing a pillId hand the active highlight to each other with a slide. */
+  pillId?: string;
 }
 
-const NavLink = ({ item, collapsed, onClick, active: activeOverride }: NavLinkProps) => {
+const NavLink = ({ item, collapsed, onClick, active: activeOverride, pillId = 'nav-pill' }: NavLinkProps) => {
   const location = useLocation();
   const Icon = item.icon;
   const active = activeOverride ?? location.pathname === item.path;
@@ -42,13 +45,14 @@ const NavLink = ({ item, collapsed, onClick, active: activeOverride }: NavLinkPr
       aria-current={active ? 'page' : undefined}
       title={collapsed ? item.label : undefined}
           className={cn(
-        'group relative flex items-center gap-2.5 min-h-9 rounded-md text-[13px] transition-all duration-150',
+        'nav-pill-host group relative flex items-center gap-2.5 min-h-9 rounded-md text-[13px] transition-all duration-150',
         collapsed ? 'justify-center px-0 py-2' : 'px-3 py-1.5',
         active
           ? 'bg-accent-soft text-accent-strong font-semibold'
           : 'text-muted hover:bg-sunken hover:text-ink font-medium',
       )}
     >
+      {active && <motion.span layoutId={pillId} className="nav-pill" aria-hidden="true" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
       <Icon
         size={17}
         strokeWidth={1.6}
@@ -98,6 +102,7 @@ const NavSections = ({ collapsed, onClick }: { collapsed?: boolean; onClick?: ()
               collapsed={collapsed}
               onClick={onClick}
               active={chapter.paths.includes(location.pathname)}
+              pillId="nav-chapter"
             />
           </li>
         ))}
@@ -109,7 +114,7 @@ const NavSections = ({ collapsed, onClick }: { collapsed?: boolean; onClick?: ()
           </div>
           <ul className="space-y-px">
             {activeChapterItems.map((item) => (
-              <li key={item.path}><NavLink item={item} onClick={onClick} /></li>
+              <li key={item.path}><NavLink item={item} onClick={onClick} pillId="nav-sub" /></li>
             ))}
           </ul>
         </div>
@@ -127,7 +132,7 @@ const NavSections = ({ collapsed, onClick }: { collapsed?: boolean; onClick?: ()
               {!collapsed && <><span className="flex-1 text-left">Tools & practice</span><ChevronDown size={14} className={cn('transition-transform duration-150', toolsOpen && 'rotate-180')} /></>}
             </button>
             {toolsOpen && <ul className={cn('mt-1 space-y-px', collapsed && 'space-y-1')}>
-              {toolItems.map((item) => <li key={item.path}><NavLink item={item} collapsed={collapsed} onClick={onClick} /></li>)}
+              {toolItems.map((item) => <li key={item.path}><NavLink item={item} collapsed={collapsed} onClick={onClick} pillId="nav-tools" /></li>)}
             </ul>}
         </div>
       </div>

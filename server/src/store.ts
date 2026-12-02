@@ -516,7 +516,8 @@ class MemoryStore implements AppStore {
       submittedAt: input.submittedNow ? now : existing?.submittedAt ?? null,
       reviewedAt: existing?.reviewedAt ?? null,
       reviewedByUserId: existing?.reviewedByUserId ?? null, appliedAt: existing?.appliedAt ?? null,
-      clientConfirmedAt: existing?.clientConfirmedAt ?? null, version: (existing?.version ?? 0) + 1,
+      // New answers have not been confirmed by the client yet.
+      clientConfirmedAt: null, version: (existing?.version ?? 0) + 1,
       createdAt: existing?.createdAt ?? now, updatedAt: now,
     };
     this.clientRiskProfiles.set(clientId, profile);
@@ -533,6 +534,8 @@ class MemoryStore implements AppStore {
       reviewedAt: workflowStatus === 'reviewed' ? now : existing.reviewedAt,
       reviewedByUserId: workflowStatus === 'reviewed' ? reviewerUserId ?? existing.reviewedByUserId : existing.reviewedByUserId,
       appliedAt: workflowStatus === 'applied' ? now : existing.appliedAt,
+      // A new review asks the client to confirm the reviewed profile again.
+      clientConfirmedAt: workflowStatus === 'reviewed' ? null : existing.clientConfirmedAt,
     };
     this.clientRiskProfiles.set(clientId, profile);
     this.appendRiskProfileVersion(profile);
@@ -572,7 +575,8 @@ class MemoryStore implements AppStore {
   }
 
   async listRiskAssessments(organizationId: string, clientId?: string) {
-    return Array.from(this.riskAssessments.values())
+    // Newest first; reversing insertion order first keeps same-millisecond links newest-first too.
+    return Array.from(this.riskAssessments.values()).reverse()
       .filter((assessment) => assessment.organizationId === organizationId && (!clientId || assessment.clientId === clientId))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((assessment) => this.riskAssessmentView(assessment));
@@ -1178,6 +1182,7 @@ class PostgresStore implements AppStore {
           risk_score = excluded.risk_score, risk_verdict = excluded.risk_verdict,
           completed_at = excluded.completed_at,
           submitted_at = coalesce(excluded.submitted_at, client_risk_profiles.submitted_at),
+          client_confirmed_at = null,
           version = client_risk_profiles.version + 1, updated_at = now()
         returning *
       `;
@@ -1194,6 +1199,7 @@ class PostgresStore implements AppStore {
           reviewed_at = case when ${workflowStatus} = 'reviewed' then now() else reviewed_at end,
           reviewed_by_user_id = case when ${workflowStatus} = 'reviewed' then ${reviewerUserId ?? null} else reviewed_by_user_id end,
           applied_at = case when ${workflowStatus} = 'applied' then now() else applied_at end,
+          client_confirmed_at = case when ${workflowStatus} = 'reviewed' then null else client_confirmed_at end,
           version = version + 1, updated_at = now()
         where organization_id = ${organizationId} and client_id = ${clientId} returning *
       `;

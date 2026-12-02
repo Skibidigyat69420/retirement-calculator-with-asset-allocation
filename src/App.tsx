@@ -1,11 +1,12 @@
 import { Suspense, lazy, type ComponentType } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { CalculatorProvider } from './context/CalculatorContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './lib/theme';
 import { Layout } from './components/layout/Layout';
 import { Skeleton } from './components/Skeleton';
+import { LogoMark } from './components/layout/BrandMark';
 
 import { AuthPage } from './pages/AuthPage';
 import { OnboardingPage } from './pages/OnboardingPage';
@@ -62,6 +63,7 @@ const UIReview = lazyNamed(() => import('./pages/UIReview'), 'UIReview');
 function RouteFallback() {
   return (
     <div className="p-6 sm:p-8 lg:p-10 space-y-6 max-w-[1440px] mx-auto" aria-busy="true" aria-label="Loading">
+      <div className="route-loading-bar" aria-hidden="true" />
       <div className="space-y-2.5">
         <Skeleton className="h-3 w-24" />
         <Skeleton className="h-7 w-64" />
@@ -88,6 +90,7 @@ function AnimatedRoutes() {
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -4 }}
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        className="route-stage"
       >
         <Routes location={location}>
           <Route path="/" element={<IPSWorkspace />} />
@@ -140,6 +143,7 @@ function App() {
   const riskProfilerHost = typeof window !== 'undefined' && window.location.hostname.startsWith('risk.');
   return (
     <ThemeProvider>
+      <MotionConfig reducedMotion="user">
       <BrowserRouter>
         <Routes>
           <Route path="/r" element={<PublicRiskProfiler />} />
@@ -149,13 +153,23 @@ function App() {
           <Route path="*" element={<AuthProvider><AuthenticatedApplication /></AuthProvider>} />
         </Routes>
       </BrowserRouter>
+      </MotionConfig>
     </ThemeProvider>
   );
 }
 
 function AuthenticatedApplication() {
   const { ready, user, needsOnboarding, recovery } = useAuth();
-  if (!ready) return <div className="min-h-screen grid place-items-center bg-canvas text-muted">Restoring your secure workspace…</div>;
+  if (!ready) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-canvas text-muted" aria-busy="true">
+        <motion.div className="flex flex-col items-center gap-4" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}>
+          <motion.span animate={{ scale: [1, 1.06, 1] }} transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}><LogoMark size={40} /></motion.span>
+          <span className="text-sm">Restoring your secure workspace…</span>
+        </motion.div>
+      </div>
+    );
+  }
   if (recovery) return <AuthPage initialMode="recovery" />;
   if (needsOnboarding) return <OnboardingPage />;
   if (!user) return <AuthPage />;

@@ -240,6 +240,10 @@ export interface RiskAssessmentRecord {
   revokedAt: string | null;
   workflowStatus: RiskWorkflowStatus | null;
   clientConfirmedAt: string | null;
+  /** The adviser-reviewed answers the client is asked to confirm (null until reviewed). */
+  reviewedAnswers?: Record<string, number> | null;
+  reviewedRiskScore?: number | null;
+  reviewedRiskVerdict?: string | null;
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;

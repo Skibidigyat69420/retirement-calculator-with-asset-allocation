@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, ClipboardList, Plus } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useCalculator } from '../context/CalculatorContext';
+import { useAuth } from '../context/AuthContext';
 import { computePlanHealthScore } from '../lib/planHealthScore';
 import { generatePlanRecommendations } from '../lib/recommendationEngine';
 import { isPlanEmpty } from '../lib/planState';
@@ -17,6 +18,9 @@ import { WorkflowFooter } from '../components/layout/WorkflowFooter';
 /** Review is an operating queue, not an executive dashboard. */
 export const Dashboard = () => {
   const { inputs, wealthResult, riskScore } = useCalculator();
+  const { user } = useAuth();
+  const [hour] = useState(() => new Date().getHours());
+  const greeting = greetingFor(hour, user?.fullName);
   const configured = wealthResult.isConfigured;
   const empty = isPlanEmpty(inputs);
   const planHealth = useMemo(
@@ -50,7 +54,7 @@ export const Dashboard = () => {
   return (
     <div className="space-y-8 pb-8">
       <PageHeader
-        eyebrow="Review"
+        eyebrow={greeting}
         title="Today’s meaningful follow-up."
         description="Attention is ranked by client consequence, then by the next review or decision that needs to be recorded."
         actions={<Link to="/clients"><Button variant="secondary">Open households <ArrowRight size={14} /></Button></Link>}
@@ -81,3 +85,9 @@ export const Dashboard = () => {
     </div>
   );
 };
+
+function greetingFor(hour: number, fullName?: string | null) {
+  const part = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const first = fullName?.trim().split(/\s+/)[0];
+  return first ? `${part}, ${first}` : part;
+}

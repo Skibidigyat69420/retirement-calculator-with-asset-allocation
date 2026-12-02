@@ -1,6 +1,7 @@
 import { TrendingUp, TrendingDown } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { AnimatedNumber } from './AnimatedNumber';
+import { CountUpText } from './CountUpText';
 
 export interface FinancialMetricProps {
   label: string;
@@ -61,7 +62,7 @@ export const FinancialMetric = ({
                 className={size !== 'hero' ? 'font-mono' : undefined}
               />
             ) : (
-              <span className={size !== 'hero' ? 'font-mono' : undefined}>{formatted}</span>
+              <CountUpText text={formatted} className={size !== 'hero' ? 'font-mono' : undefined} />
             )}
             {suffix && <span className="text-[0.6em] text-muted font-normal">{suffix}</span>}
           </>

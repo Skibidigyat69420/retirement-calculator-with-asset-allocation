@@ -48,10 +48,15 @@ export const RiskAssessment = ({
     const wasComplete = isComplete(riskAnswers);
 
     setRiskAnswers((prev) => ({ ...prev, [question.id]: score }));
-    setAnswerDetails?.((previousDetails) => ({
-      ...previousDetails,
-      [question.id]: { ...previousDetails[question.id], owner: previousDetails[question.id]?.owner ?? (clientMode ? 'client' : 'advisor') },
-    }));
+    setAnswerDetails?.((previousDetails) => {
+      const existingOwner = previousDetails[question.id]?.owner;
+      // A client who changes an adviser-prefilled answer now owns it. The
+      // adviser's explicit owner choice (client / joint) is otherwise kept.
+      const owner = clientMode && existingOwner === 'advisor' && previous !== score
+        ? 'client'
+        : existingOwner ?? (clientMode ? 'client' : 'advisor');
+      return { ...previousDetails, [question.id]: { ...previousDetails[question.id], owner } };
+    });
 
     // Editing an answer on an already-completed profile is a decision — log it.
     if (wasComplete && typeof previous === 'number' && previous !== score) {
