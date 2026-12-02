@@ -272,6 +272,87 @@ test('client risk-profiler links retain a separate completed questionnaire that 
   }
 });
 
+test('risk-profile workflow requires explicit review and never lets stale edits overwrite a submission', async () => {
+  const app = await buildApp(createInMemoryStore());
+  try {
+    const login = await request(app, {
+      method: 'POST', url: '/api/v1/auth/dev-login', payload: { email: 'adviser@soundthesis.local' },
+    });
+    const headers = {
+      authorization: `Bearer ${login.body.token}`,
+      'x-organization-id': login.body.memberships[0].organizationId,
+    };
+    const client = await request(app, {
+      method: 'POST', url: '/api/v1/clients', headers, payload: { firstName: 'Flow', lastName: 'Client' },
+    });
+    const base = `/api/v1/clients/${client.body.id}/risk-profile`;
+    const complete = (value: number) => ({
+      'time-horizon-main': value, 'time-horizon-retirement': value, 'loss-reaction': value, 'drawdown-tolerance': value,
+      'income-stability': value, 'net-worth-income': value, experience: value, 'understanding-risk': value,
+      'emergency-fund': value, 'liquidity-needs': value, 'goal-timing-flexibility': value, 'past-behavior': value,
+      'regret-reaction': value, 'portfolio-concentration': value,
+    });
+
+    // An incomplete profile cannot be reviewed, and nothing is applied unreviewed.
+    const partial = await request(app, { method: 'PUT', url: base, headers, payload: { answers: { 'time-horizon-main': 8 }, expectedVersion: 0 } });
+    assert.equal(partial.body.workflowStatus, 'draft');
+    assert.equal((await request(app, { method: 'POST', url: `${base}/reviewed`, headers })).response.statusCode, 409);
+    assert.equal((await request(app, { method: 'POST', url: `${base}/applied`, headers })).response.statusCode, 409);
+
+    // A complete adviser save stays a draft until it is explicitly reviewed.
+    const adviserComplete = await request(app, { method: 'PUT', url: base, headers, payload: { answers: complete(3), expectedVersion: partial.body.version } });
+    assert.equal(adviserComplete.body.status, 'completed');
+    assert.equal(adviserComplete.body.workflowStatus, 'draft');
+    assert.equal(adviserComplete.body.reviewedAt, null);
+
+    // A stale editor is rejected.
+    const stale = await request(app, { method: 'PUT', url: base, headers, payload: { answers: complete(1), expectedVersion: partial.body.version } });
+    assert.equal(stale.response.statusCode, 409);
+    assert.equal(stale.body.error.code, 'RISK_PROFILE_CHANGED');
+
+    // Link out → client submits. A draft save after submission cannot move the status back.
+    const link = await request(app, { method: 'POST', url: `/api/v1/clients/${client.body.id}/risk-assessments`, headers, payload: {} });
+    const token = link.body.accessToken;
+    const linked = await request(app, { method: 'GET', url: base, headers });
+    assert.equal(linked.body.workflowStatus, 'sent');
+    await request(app, { method: 'PATCH', url: `/api/v1/public/risk-assessments/${token}/draft`, payload: { answers: { 'time-horizon-main': 8 } } });
+    assert.equal((await request(app, { method: 'GET', url: base, headers })).body.workflowStatus, 'client_in_progress');
+    const submitted = await request(app, { method: 'POST', url: `/api/v1/public/risk-assessments/${token}/submit`, payload: { answers: complete(10) } });
+    assert.equal(submitted.response.statusCode, 200);
+    const afterSubmit = await request(app, { method: 'GET', url: base, headers });
+    assert.equal(afterSubmit.body.workflowStatus, 'submitted');
+    assert.ok(afterSubmit.body.submittedAt);
+
+    // An editor that loaded the profile before the submission cannot overwrite it.
+    const overwrite = await request(app, { method: 'PUT', url: base, headers, payload: { answers: complete(1), expectedVersion: linked.body.version } });
+    assert.equal(overwrite.response.statusCode, 409);
+    assert.deepEqual((await request(app, { method: 'GET', url: base, headers })).body.answers, complete(10));
+
+    // Editing the submission during review keeps it submitted and client-sourced.
+    const corrected = await request(app, { method: 'PUT', url: base, headers, payload: { answers: { ...complete(10), experience: 5 }, expectedVersion: afterSubmit.body.version } });
+    assert.equal(corrected.body.workflowStatus, 'submitted');
+    assert.equal(corrected.body.source, 'client');
+    assert.equal(corrected.body.submittedAt, afterSubmit.body.submittedAt);
+
+    // Review → apply; a later edit returns the profile to draft for re-review.
+    assert.equal((await request(app, { method: 'POST', url: `${base}/reviewed`, headers })).body.workflowStatus, 'reviewed');
+    assert.equal((await request(app, { method: 'POST', url: `${base}/reviewed`, headers })).response.statusCode, 409);
+    const applied = await request(app, { method: 'POST', url: `${base}/applied`, headers });
+    assert.equal(applied.body.workflowStatus, 'applied');
+    const edited = await request(app, { method: 'PUT', url: base, headers, payload: { answers: complete(3), expectedVersion: applied.body.version } });
+    assert.equal(edited.body.workflowStatus, 'draft');
+    assert.equal(edited.body.source, 'advisor');
+
+    // Revoking the only open link hands the profile back to the adviser.
+    const second = await request(app, { method: 'POST', url: `/api/v1/clients/${client.body.id}/risk-assessments`, headers, payload: {} });
+    assert.equal((await request(app, { method: 'GET', url: base, headers })).body.workflowStatus, 'sent');
+    await request(app, { method: 'POST', url: `/api/v1/clients/${client.body.id}/risk-assessments/${second.body.assessment.id}/revoked`, headers });
+    assert.equal((await request(app, { method: 'GET', url: base, headers })).body.workflowStatus, 'draft');
+  } finally {
+    await app.close();
+  }
+});
+
 test('client drafts do not inject hardcoded sample households into a practice', async () => {
   const app = await buildApp(createInMemoryStore());
   try {

@@ -372,8 +372,12 @@ export function getClientRiskProfile(clientId: string): Promise<ClientRiskProfil
   return request<ClientRiskProfileRecord | { data: null }>(`/clients/${clientId}/risk-profile`);
 }
 
-export function saveClientRiskProfile(clientId: string, answers: Record<string, number>, answerDetails?: ClientRiskProfileRecord['answerDetails']): Promise<ClientRiskProfileRecord> {
-  return request<ClientRiskProfileRecord>(`/clients/${clientId}/risk-profile`, { method: 'PUT', body: { answers, answerDetails } });
+/**
+ * `expectedVersion` is the profile version the editor loaded (0 if none
+ * existed); the server answers 409 RISK_PROFILE_CHANGED when it is stale.
+ */
+export function saveClientRiskProfile(clientId: string, answers: Record<string, number>, answerDetails?: ClientRiskProfileRecord['answerDetails'], expectedVersion?: number): Promise<ClientRiskProfileRecord> {
+  return request<ClientRiskProfileRecord>(`/clients/${clientId}/risk-profile`, { method: 'PUT', body: { answers, answerDetails, expectedVersion } });
 }
 
 export function listClientRiskProfileHistory(clientId: string): Promise<{ data: ClientRiskProfileVersion[] }> { return request(`/clients/${clientId}/risk-profile/history`); }

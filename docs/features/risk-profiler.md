@@ -21,7 +21,12 @@ The main adviser application remains on the primary hostname; client links use
   optionally answer some questions with the client, then create a link. Those
   initial answers are prefilled in the client form and every later partial
   response is saved to that private link. Only the client’s completed
-  submission updates the household’s shared risk profile and main plan.
+  submission updates the household’s shared risk profile.
+- **Review gate:** the main plan keeps its own risk answers until the adviser
+  marks the shared profile reviewed and then applies it. Saving answers never
+  signs a profile off; an adviser edit to a reviewed or applied profile
+  returns it to draft. Edits carry the profile version they were based on, so
+  a stale page cannot overwrite a newer client submission (HTTP 409).
 - **Portable transfer (exception path):** the adviser desk can export a
   signed, risk-only transfer code and a receiving adviser can import it into a
   selected household. The code carries no client name, email, plan, allocation

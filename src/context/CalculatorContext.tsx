@@ -47,6 +47,7 @@ import {
   patchFinancialResource,
   saveClientRiskProfile,
   type ClientRiskProfileRecord,
+  ApiRequestError,
   fetchInrFxRates,
 } from '../lib/api';
 import { getActiveCRMClient, saveCRMClient } from '../lib/crm';
@@ -328,6 +329,9 @@ function mapServerGoal(row: Record<string, unknown>): Goal {
   };
 }
 
+/** While a client link is open or a submission awaits review, the client owns the shared answers. */
+const CLIENT_OWNED_RISK_STATUSES: ReadonlyArray<ClientRiskProfileRecord['workflowStatus']> = ['sent', 'client_in_progress', 'submitted'];
+
 export const CalculatorProvider = ({ children }: { children: React.ReactNode }) => {
   const { user, organizationId } = useAuth();
   const backendEnabled = Boolean(user && organizationId);
@@ -354,6 +358,9 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
   const backendLoadedRef = useRef(false);
   const backendHydratingRef = useRef(false);
   const syncedRiskAnswersRef = useRef<string | null>(null);
+  // Version and workflow state of the household's shared risk profile, as
+  // last seen by this session. Used to avoid overwriting newer answers.
+  const sharedRiskProfileRef = useRef<Pick<ClientRiskProfileRecord, 'version' | 'workflowStatus'> | null>(null);
 
   useEffect(() => {
     if (!backendEnabled || !activeClientId) return;
@@ -361,6 +368,7 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
     backendHydratingRef.current = true;
     backendLoadedRef.current = false;
     backendCashflowIdsRef.current = {};
+    sharedRiskProfileRef.current = null;
     (async () => {
       try {
         const [client, profile, plans, sharedRiskProfile] = await Promise.all([
@@ -431,14 +439,23 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
         }));
         setManualTargetsState(snapshot.manualTargets ?? null);
         setManualAllocationPolicyState(snapshot.manualAllocationPolicy ?? null);
-        // The separate Risk Profiler owns the current household profile. A
-        // legacy plan snapshot is promoted on first load when no shared
-        // profile exists, preserving existing adviser work.
-        const sharedAnswers = 'answers' in sharedRiskProfile ? sharedRiskProfile.answers : null;
-        const nextRiskAnswers = (sharedAnswers ?? snapshot.riskAnswers ?? {}) as RiskAnswers;
+        // The plan uses its own saved answers. The shared Risk Profiler
+        // record only replaces them once an adviser has applied it, so a
+        // client submission never changes the plan before it is reviewed.
+        // A legacy plan snapshot is promoted once when no shared profile
+        // exists, preserving existing adviser work.
+        const shared = 'answers' in sharedRiskProfile ? sharedRiskProfile : null;
+        sharedRiskProfileRef.current = shared ? { version: shared.version, workflowStatus: shared.workflowStatus } : null;
+        const planRiskAnswers = (snapshot.riskAnswers ?? {}) as RiskAnswers;
+        const planHasRiskAnswers = Object.keys(planRiskAnswers).length > 0;
+        const useShared = shared !== null && (shared.workflowStatus === 'applied' || (!planHasRiskAnswers && shared.workflowStatus === 'reviewed'));
+        const nextRiskAnswers = useShared ? shared.answers as RiskAnswers : planRiskAnswers;
+        const nextRiskAnswerDetails = useShared ? shared.answerDetails : {};
         setRiskAnswersState(nextRiskAnswers);
-        setRiskAnswerDetails('answerDetails' in sharedRiskProfile ? sharedRiskProfile.answerDetails : {});
-        syncedRiskAnswersRef.current = sharedAnswers ? JSON.stringify({ riskAnswers: sharedAnswers, riskAnswerDetails: 'answerDetails' in sharedRiskProfile ? sharedRiskProfile.answerDetails : {} }) : null;
+        setRiskAnswerDetails(nextRiskAnswerDetails);
+        syncedRiskAnswersRef.current = shared || !planHasRiskAnswers
+          ? JSON.stringify({ riskAnswers: nextRiskAnswers, riskAnswerDetails: nextRiskAnswerDetails })
+          : null;
         backendLoadedRef.current = true;
       } catch (error) {
         console.warn('Could not hydrate the selected client from the backend:', error);
@@ -656,25 +673,42 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
     return () => clearTimeout(timer);
   }, [activeClientId, backendEnabled, inputs, manualTargets, manualAllocationPolicy, riskAnswers]);
 
-  // Keep the standalone Risk Profiler and the main plan on one current
-  // household record. The main plan still versions a snapshot above; this
-  // record is the live shared view used by both adviser and client flows.
+  // Risk answers edited inside the plan are also offered to the shared
+  // household profile (as an adviser draft that must be reviewed again).
+  // They are never pushed while a client link is open or a client submission
+  // awaits review, and a stale version is rejected by the server.
   useEffect(() => {
     if (!backendEnabled || !activeClientId || !backendLoadedRef.current || backendHydratingRef.current || Object.keys(riskAnswers).length === 0) return;
     const serialized = JSON.stringify({ riskAnswers, riskAnswerDetails });
     if (syncedRiskAnswersRef.current === serialized) return;
     const timer = window.setTimeout(() => {
-      void saveClientRiskProfile(activeClientId, riskAnswers, riskAnswerDetails)
-        .then(() => { syncedRiskAnswersRef.current = serialized; })
-        .catch((error) => console.warn('Shared risk-profile save failed:', error));
+      const shared = sharedRiskProfileRef.current;
+      if (shared && CLIENT_OWNED_RISK_STATUSES.includes(shared.workflowStatus)) return;
+      const details = Object.keys(riskAnswerDetails).length > 0 ? riskAnswerDetails : undefined;
+      void saveClientRiskProfile(activeClientId, riskAnswers, details, shared?.version ?? 0)
+        .then((profile) => {
+          syncedRiskAnswersRef.current = serialized;
+          sharedRiskProfileRef.current = { version: profile.version, workflowStatus: profile.workflowStatus };
+        })
+        .catch(async (error) => {
+          console.warn('Shared risk-profile save failed:', error);
+          if (error instanceof ApiRequestError && error.status === 409) {
+            const latest = await getClientRiskProfile(activeClientId).catch(() => null);
+            if (latest && 'answers' in latest) sharedRiskProfileRef.current = { version: latest.version, workflowStatus: latest.workflowStatus };
+          }
+        });
     }, 650);
     return () => window.clearTimeout(timer);
   }, [activeClientId, backendEnabled, riskAnswers, riskAnswerDetails]);
 
+  // Re-reads the shared profile. Its answers replace the plan's only once the
+  // adviser has applied it; otherwise only the version/status is updated.
   const refreshSharedRiskProfile = useCallback(async () => {
     if (!backendEnabled || !activeClientId) return;
     const profile = await getClientRiskProfile(activeClientId);
-    if (!('answers' in profile)) return;
+    if (!('answers' in profile)) { sharedRiskProfileRef.current = null; return; }
+    sharedRiskProfileRef.current = { version: profile.version, workflowStatus: profile.workflowStatus };
+    if (profile.workflowStatus !== 'applied') return;
     const answers = profile.answers as RiskAnswers;
     syncedRiskAnswersRef.current = JSON.stringify({ riskAnswers: answers, riskAnswerDetails: profile.answerDetails });
     setRiskAnswersState(answers);

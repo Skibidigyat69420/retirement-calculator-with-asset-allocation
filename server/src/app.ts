@@ -416,7 +416,12 @@ export async function buildApp(store: AppStore = createStore()) {
     }
     const assessment = await store.saveRiskAssessmentDraft(tokenHash(token), body.answers, body.answerDetails);
     if (!assessment) return error(reply, 410, 'RISK_ASSESSMENT_UNAVAILABLE', 'This risk questionnaire link is unavailable or has expired.');
-    const profile = await store.updateClientRiskProfileWorkflow(assessment.organizationId, assessment.clientId, 'client_in_progress');
+    // Only a freshly shared link moves to "client in progress". A draft save
+    // must never pull a submitted, reviewed or applied profile backwards.
+    const current = await store.getClientRiskProfile(assessment.organizationId, assessment.clientId);
+    const profile = current?.workflowStatus === 'sent'
+      ? await store.updateClientRiskProfileWorkflow(assessment.organizationId, assessment.clientId, 'client_in_progress')
+      : current;
     return publicRiskAssessmentResponse(assessment, profile);
   });
 
@@ -433,7 +438,7 @@ export async function buildApp(store: AppStore = createStore()) {
     const assessment = await store.submitRiskAssessment(tokenHash(token), body.answers, result, body.answerDetails);
     if (!assessment) return error(reply, 410, 'RISK_ASSESSMENT_UNAVAILABLE', 'This risk questionnaire link is unavailable or has expired.');
     await store.upsertClientRiskProfile(assessment.organizationId, assessment.clientId, {
-      answers: body.answers, answerDetails: body.answerDetails, source: 'client', score: result.score, verdict: result.verdict, workflowStatus: 'submitted',
+      answers: body.answers, answerDetails: body.answerDetails, source: 'client', score: result.score, verdict: result.verdict, workflowStatus: 'submitted', submittedNow: true,
     });
     await store.recordAuditEvent({
       organizationId: assessment.organizationId,
@@ -544,12 +549,31 @@ export async function buildApp(store: AppStore = createStore()) {
     if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
     const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
     if (!await requireClientAccess(store, scoped, reply, clientId)) return;
-    const body = z.object({ answers: z.record(z.string(), z.number().int().min(1).max(10)), answerDetails: z.record(z.string(), z.object({ owner: z.enum(['advisor', 'client', 'joint']), note: z.string().trim().max(500).optional(), uncertain: z.boolean().optional() })).optional() }).parse(request.body);
+    const body = z.object({
+      answers: z.record(z.string(), z.number().int().min(1).max(10)),
+      answerDetails: z.record(z.string(), z.object({ owner: z.enum(['advisor', 'client', 'joint']), note: z.string().trim().max(500).optional(), uncertain: z.boolean().optional() })).optional(),
+      // The profile version the editor last loaded (0 when none existed).
+      // When sent, a stale editor cannot overwrite newer answers, such as a
+      // client submission that arrived while the adviser had the page open.
+      expectedVersion: z.number().int().min(0).optional(),
+    }).parse(request.body);
     if (!hasValidRiskAnswers(body.answers, false)) return error(reply, 400, 'RISK_ANSWERS_INVALID', 'A risk answer is not one of the available questionnaire options.');
+    const existing = await store.getClientRiskProfile(scoped.organizationId, clientId);
+    if (body.expectedVersion !== undefined && body.expectedVersion !== (existing?.version ?? 0)) {
+      return error(reply, 409, 'RISK_PROFILE_CHANGED', 'This risk profile changed since it was opened. The latest version has been loaded; please check it before editing again.');
+    }
     const complete = hasValidRiskAnswers(body.answers, true);
     const result = complete ? calculateRiskVerdict(body.answers) : { score: null, verdict: null };
+    // An adviser edit never signs a profile off. While a client link is open,
+    // or a client submission is awaiting review, the profile keeps that
+    // status (and a submission keeps its client source). Any other edit
+    // returns it to draft, so a changed profile must be reviewed again.
+    const keepsStatus = existing !== null && ['sent', 'client_in_progress', 'submitted'].includes(existing.workflowStatus);
     const profile = await store.upsertClientRiskProfile(scoped.organizationId, clientId, {
-      answers: body.answers, answerDetails: body.answerDetails, source: 'advisor', score: result.score, verdict: result.verdict,
+      answers: body.answers, answerDetails: body.answerDetails,
+      source: keepsStatus && existing?.workflowStatus === 'submitted' ? existing.source : 'advisor',
+      score: result.score, verdict: result.verdict,
+      workflowStatus: keepsStatus && existing ? existing.workflowStatus : 'draft',
     });
     if (!profile) return error(reply, 404, 'CLIENT_NOT_FOUND', 'Client was not found.');
     await audit(store, scoped.actor, scoped.organizationId, 'risk_profile.advisor_updated', 'risk_profile', profile.id, { clientId, status: profile.status });
@@ -570,12 +594,17 @@ export async function buildApp(store: AppStore = createStore()) {
       if (!scoped || !requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
       const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
       if (!await requireClientAccess(store, scoped, reply, clientId)) return;
-      const currentProfile = await store.getClientRiskProfile(scoped.organizationId, clientId);
-      if (!currentProfile) return error(reply, 404, 'RISK_PROFILE_NOT_FOUND', 'There is no risk profile to review.');
-      if (workflowStatus === 'reviewed' && (currentProfile.status !== 'completed' || currentProfile.workflowStatus !== 'submitted')) {
-        return error(reply, 409, 'RISK_PROFILE_NOT_READY_FOR_REVIEW', 'A completed client submission is required before adviser review.');
+      const existing = await store.getClientRiskProfile(scoped.organizationId, clientId);
+      if (!existing) return error(reply, 404, 'RISK_PROFILE_NOT_FOUND', 'There is no risk profile to review.');
+      if (workflowStatus === 'reviewed') {
+        // Review follows either a client submission or a complete adviser
+        // draft (for example, filled in with the client in the room). It is
+        // not available while a client link is still open.
+        if (existing.status !== 'completed') return error(reply, 409, 'RISK_PROFILE_NOT_READY_FOR_REVIEW', 'Every question must be answered before the profile can be reviewed.');
+        if (existing.workflowStatus === 'sent' || existing.workflowStatus === 'client_in_progress') return error(reply, 409, 'RISK_PROFILE_NOT_READY_FOR_REVIEW', 'A client link is still open. Wait for the client to submit, or revoke the link first.');
+        if (existing.workflowStatus === 'reviewed' || existing.workflowStatus === 'applied') return error(reply, 409, 'RISK_PROFILE_ALREADY_REVIEWED', 'This risk profile has already been reviewed.');
       }
-      if (workflowStatus === 'applied' && currentProfile.workflowStatus !== 'reviewed') {
+      if (workflowStatus === 'applied' && existing.workflowStatus !== 'reviewed') {
         return error(reply, 409, 'RISK_PROFILE_NOT_REVIEWED', 'Review this risk profile before applying it to the plan.');
       }
       const profile = await store.updateClientRiskProfileWorkflow(scoped.organizationId, clientId, workflowStatus, scoped.actor.user.id);
@@ -615,7 +644,7 @@ export async function buildApp(store: AppStore = createStore()) {
     const complete = hasValidRiskAnswers(portableProfile.answers, true);
     const result = complete ? calculateRiskVerdict(portableProfile.answers) : { score: null, verdict: null };
     const profile = await store.upsertClientRiskProfile(scoped.organizationId, clientId, {
-      answers: portableProfile.answers, source: 'imported', score: result.score, verdict: result.verdict,
+      answers: portableProfile.answers, source: 'imported', score: result.score, verdict: result.verdict, workflowStatus: 'draft',
     });
     if (!profile) return error(reply, 404, 'CLIENT_NOT_FOUND', 'Client was not found.');
     await audit(store, scoped.actor, scoped.organizationId, 'risk_profile.imported', 'risk_profile', profile.id, { clientId, exportedAt: portableProfile.exportedAt });
@@ -765,6 +794,14 @@ export async function buildApp(store: AppStore = createStore()) {
       if (!await requireClientAccess(store, scoped, reply, clientId)) return;
       const assessment = await store.updateRiskAssessmentLifecycle(scoped.organizationId, assessmentId, action);
       if (!assessment || assessment.clientId !== clientId) return error(reply, 404, 'RISK_ASSESSMENT_NOT_FOUND', 'This risk questionnaire is not available.');
+      if (action === 'revoked') {
+        // With no client link left open, the profile is back in the adviser's hands.
+        const openLinks = (await store.listRiskAssessments(scoped.organizationId, clientId)).filter((item) => item.status === 'invited');
+        const profile = await store.getClientRiskProfile(scoped.organizationId, clientId);
+        if (openLinks.length === 0 && profile && ['sent', 'client_in_progress'].includes(profile.workflowStatus)) {
+          await store.updateClientRiskProfileWorkflow(scoped.organizationId, clientId, 'draft');
+        }
+      }
       await audit(store, scoped.actor, scoped.organizationId, `risk_assessment.${action}`, 'risk_assessment', assessment.id, { clientId });
       return publicRiskAssessmentResponse(assessment);
     });

@@ -67,7 +67,7 @@ export interface AppStore {
   updateReportStatus(organizationId: string, id: string, status: ReportStatus): Promise<ReportRecord | null>;
   getClientRiskProfile(organizationId: string, clientId: string): Promise<ClientRiskProfile | null>;
   listClientRiskProfiles(organizationId: string): Promise<ClientRiskProfile[]>;
-  upsertClientRiskProfile(organizationId: string, clientId: string, input: { answers: Record<string, number>; answerDetails?: RiskAnswerDetails; source: 'advisor' | 'client' | 'imported'; score: number | null; verdict: string | null; workflowStatus?: RiskWorkflowStatus }): Promise<ClientRiskProfile | null>;
+  upsertClientRiskProfile(organizationId: string, clientId: string, input: { answers: Record<string, number>; answerDetails?: RiskAnswerDetails; source: 'advisor' | 'client' | 'imported'; score: number | null; verdict: string | null; workflowStatus?: RiskWorkflowStatus; submittedNow?: boolean }): Promise<ClientRiskProfile | null>;
   updateClientRiskProfileWorkflow(organizationId: string, clientId: string, workflowStatus: RiskWorkflowStatus, reviewerUserId?: string): Promise<ClientRiskProfile | null>;
   confirmClientRiskProfile(organizationId: string, clientId: string): Promise<ClientRiskProfile | null>;
   listClientRiskProfileVersions(organizationId: string, clientId: string): Promise<ClientRiskProfileVersion[]>;
@@ -501,18 +501,20 @@ class MemoryStore implements AppStore {
       .map((profile) => ({ ...profile }));
   }
 
-  async upsertClientRiskProfile(organizationId: string, clientId: string, input: { answers: Record<string, number>; answerDetails?: RiskAnswerDetails; source: 'advisor' | 'client' | 'imported'; score: number | null; verdict: string | null; workflowStatus?: RiskWorkflowStatus }) {
+  async upsertClientRiskProfile(organizationId: string, clientId: string, input: { answers: Record<string, number>; answerDetails?: RiskAnswerDetails; source: 'advisor' | 'client' | 'imported'; score: number | null; verdict: string | null; workflowStatus?: RiskWorkflowStatus; submittedNow?: boolean }) {
     if (!(await this.getClient(organizationId, clientId))) return null;
     const existing = await this.getClientRiskProfile(organizationId, clientId);
     const now = new Date().toISOString();
     const profile: ClientRiskProfile = {
       id: existing?.id ?? randomUUID(), organizationId, clientId,
       status: input.score === null ? 'in_progress' : 'completed', source: input.source,
-      workflowStatus: input.workflowStatus ?? (input.score === null ? 'draft' : input.source === 'client' ? 'submitted' : 'reviewed'),
+      // A profile is only ever marked reviewed or applied by an explicit
+      // adviser action; saving answers never signs anything off.
+      workflowStatus: input.workflowStatus ?? 'draft',
       answers: input.answers, answerDetails: input.answerDetails ?? existing?.answerDetails ?? {}, riskScore: input.score, riskVerdict: input.verdict,
       completedAt: input.score === null ? null : now,
-      submittedAt: input.source === 'client' && input.score !== null ? now : existing?.submittedAt ?? null,
-      reviewedAt: input.source !== 'client' && input.score !== null ? now : existing?.reviewedAt ?? null,
+      submittedAt: input.submittedNow ? now : existing?.submittedAt ?? null,
+      reviewedAt: existing?.reviewedAt ?? null,
       reviewedByUserId: existing?.reviewedByUserId ?? null, appliedAt: existing?.appliedAt ?? null,
       clientConfirmedAt: existing?.clientConfirmedAt ?? null, version: (existing?.version ?? 0) + 1,
       createdAt: existing?.createdAt ?? now, updatedAt: now,
@@ -1162,20 +1164,20 @@ class PostgresStore implements AppStore {
     });
   }
 
-  async upsertClientRiskProfile(organizationId: string, clientId: string, input: { answers: Record<string, number>; answerDetails?: RiskAnswerDetails; source: 'advisor' | 'client' | 'imported'; score: number | null; verdict: string | null; workflowStatus?: RiskWorkflowStatus }) {
+  async upsertClientRiskProfile(organizationId: string, clientId: string, input: { answers: Record<string, number>; answerDetails?: RiskAnswerDetails; source: 'advisor' | 'client' | 'imported'; score: number | null; verdict: string | null; workflowStatus?: RiskWorkflowStatus; submittedNow?: boolean }) {
     return this.withOrganization(organizationId, async (query) => {
       const client = await query`select id from clients where organization_id = ${organizationId} and id = ${clientId} limit 1`;
       if (!client[0]) return null;
-      const workflowStatus = input.workflowStatus ?? (input.score === null ? 'draft' : input.source === 'client' ? 'submitted' : 'reviewed');
+      const workflowStatus = input.workflowStatus ?? 'draft';
+      const submittedAt = input.submittedNow ? new Date().toISOString() : null;
       const rows = await query`
         insert into client_risk_profiles (organization_id, client_id, status, source, workflow_status, answers, answer_details, risk_score, risk_verdict, completed_at, submitted_at, reviewed_at, version)
-        values (${organizationId}, ${clientId}, ${input.score === null ? 'in_progress' : 'completed'}, ${input.source}, ${workflowStatus}, ${query.json(this.encryptJson(input.answers) as any)}, ${query.json(this.encryptJson(input.answerDetails ?? {}) as any)}, ${input.score}, ${input.verdict}, ${input.score === null ? null : new Date().toISOString()}, ${workflowStatus === 'submitted' ? new Date().toISOString() : null}, ${workflowStatus === 'reviewed' ? new Date().toISOString() : null}, 1)
+        values (${organizationId}, ${clientId}, ${input.score === null ? 'in_progress' : 'completed'}, ${input.source}, ${workflowStatus}, ${query.json(this.encryptJson(input.answers) as any)}, ${query.json(this.encryptJson(input.answerDetails ?? {}) as any)}, ${input.score}, ${input.verdict}, ${input.score === null ? null : new Date().toISOString()}, ${submittedAt}, null, 1)
         on conflict (client_id) do update set
           status = excluded.status, source = excluded.source, workflow_status = excluded.workflow_status, answers = excluded.answers, answer_details = excluded.answer_details,
           risk_score = excluded.risk_score, risk_verdict = excluded.risk_verdict,
           completed_at = excluded.completed_at,
-          submitted_at = case when excluded.workflow_status = 'submitted' then now() else client_risk_profiles.submitted_at end,
-          reviewed_at = case when excluded.workflow_status = 'reviewed' then now() else client_risk_profiles.reviewed_at end,
+          submitted_at = coalesce(excluded.submitted_at, client_risk_profiles.submitted_at),
           version = client_risk_profiles.version + 1, updated_at = now()
         returning *
       `;
