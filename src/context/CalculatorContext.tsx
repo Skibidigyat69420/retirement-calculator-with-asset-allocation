@@ -110,8 +110,14 @@ interface CalculatorContextType {
   loadSavedPlan: (id: string) => Promise<void>;
   deleteSavedPlan: (id: string) => Promise<void>;
   decisionHistory: DecisionLogEntry[];
-  logDecision: (entry: Omit<DecisionLogEntry, 'id' | 'timestamp' | 'dateFormatted'>) => void;
+  logDecision: (
+    entry: Omit<DecisionLogEntry, 'id' | 'timestamp' | 'dateFormatted'> & {
+      timestamp?: string;
+      dateFormatted?: string;
+    },
+  ) => void;
   revertDecision: (id: string) => void;
+  deleteDecision: (id: string) => void;
   clearDecisionHistory: () => void;
   meetingState: ClientMeetingState;
   updateMeetingStage: (stageId: ClientMeetingStageId) => void;
@@ -211,10 +217,19 @@ function loadManualAllocationPolicy(): ManualAllocationPolicy | null {
   return null;
 }
 
-function loadDecisionHistory(): DecisionLogEntry[] {
+function getDecisionHistoryKey(clientId: string | null): string {
+  return clientId ? `${DECISION_HISTORY_KEY}:${clientId}` : DECISION_HISTORY_KEY;
+}
+
+function loadDecisionHistory(clientId: string | null = null): DecisionLogEntry[] {
   try {
-    const raw = localStorage.getItem(DECISION_HISTORY_KEY);
-    if (raw) return JSON.parse(raw);
+    const raw = localStorage.getItem(getDecisionHistoryKey(clientId));
+    if (raw) {
+      const parsed = JSON.parse(raw) as DecisionLogEntry[];
+      return [...parsed].sort(
+        (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+      );
+    }
   } catch {
     // ignore
   }
@@ -353,11 +368,13 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
   const [riskAnswerDetails, setRiskAnswerDetails] = useState<ClientRiskProfileRecord['answerDetails']>({});
   const [manualTargets, setManualTargetsState] = useState<Record<AssetCategory, number> | null>(() => loadManualTargets());
   const [manualAllocationPolicy, setManualAllocationPolicyState] = useState<ManualAllocationPolicy | null>(() => loadManualAllocationPolicy());
-  const [decisionHistory, setDecisionHistory] = useState<DecisionLogEntry[]>(() => loadDecisionHistory());
+  const [activeClientId, setActiveClientId] = useState<string | null>(() => localStorage.getItem('stw.activeClientId'));
+  const [decisionHistory, setDecisionHistory] = useState<DecisionLogEntry[]>(() =>
+    loadDecisionHistory(localStorage.getItem('stw.activeClientId')),
+  );
   const [meetingState, setMeetingState] = useState<ClientMeetingState>(() => loadMeetingState());
   const [assumptionMode, setAssumptionModeState] = useState<AssumptionMode>(() => loadAssumptionMode());
   const [customCategoryReturns, setCustomCategoryReturns] = useState<Partial<Record<AssetCategory, number>>>(() => loadCustomCategoryReturns());
-  const [activeClientId, setActiveClientId] = useState<string | null>(() => localStorage.getItem('stw.activeClientId'));
   const backendPlanIdRef = useRef<string | null>(null);
   const backendCashflowIdsRef = useRef<Partial<Record<'income' | 'expense' | 'sip' | 'swp', string>>>({});
   const backendLoadedRef = useRef(false);
@@ -560,36 +577,71 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
     localStorage.setItem(CUSTOM_RETURNS_KEY, JSON.stringify(customCategoryReturns));
   }, [customCategoryReturns]);
 
-  const logDecision = useCallback((entry: Omit<DecisionLogEntry, 'id' | 'timestamp' | 'dateFormatted'>) => {
-    const newEntry: DecisionLogEntry = {
-      ...entry,
-      id: generateId('dec'),
-      timestamp: new Date().toISOString(),
-      dateFormatted: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-    };
-    setDecisionHistory((prev) => {
-      const next = [newEntry, ...prev];
-      localStorage.setItem(DECISION_HISTORY_KEY, JSON.stringify(next));
-      return next;
-    });
-  }, []);
+  useEffect(() => {
+    setDecisionHistory(loadDecisionHistory(activeClientId));
+  }, [activeClientId]);
+
+  const logDecision = useCallback(
+    (
+      entry: Omit<DecisionLogEntry, 'id' | 'timestamp' | 'dateFormatted'> & {
+        timestamp?: string;
+        dateFormatted?: string;
+      },
+    ) => {
+      const parsedDate = entry.timestamp ? new Date(entry.timestamp) : new Date();
+      const validDate = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+      const newEntry: DecisionLogEntry = {
+        ...entry,
+        id: generateId('dec'),
+        timestamp: validDate.toISOString(),
+        dateFormatted:
+          entry.dateFormatted ||
+          validDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      };
+      const storageKey = getDecisionHistoryKey(activeClientId);
+      setDecisionHistory((prev) => {
+        const next = [newEntry, ...prev].sort(
+          (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+        );
+        localStorage.setItem(storageKey, JSON.stringify(next));
+        return next;
+      });
+    },
+    [activeClientId],
+  );
+
+  const deleteDecision = useCallback(
+    (id: string) => {
+      const storageKey = getDecisionHistoryKey(activeClientId);
+      setDecisionHistory((prev) => {
+        const next = prev.filter((e) => e.id !== id);
+        localStorage.setItem(storageKey, JSON.stringify(next));
+        return next;
+      });
+    },
+    [activeClientId],
+  );
 
   const clearDecisionHistory = useCallback(() => {
     setDecisionHistory([]);
-    localStorage.removeItem(DECISION_HISTORY_KEY);
-  }, []);
+    localStorage.removeItem(getDecisionHistoryKey(activeClientId));
+  }, [activeClientId]);
 
-  const revertDecision = useCallback((id: string) => {
-    setDecisionHistory((prev) => {
-      const entry = prev.find((e) => e.id === id);
-      if (entry?.revertPatch) {
-        setInputs((inputs) => ({ ...inputs, ...entry.revertPatch }));
-      }
-      const next = prev.filter((e) => e.id !== id);
-      localStorage.setItem(DECISION_HISTORY_KEY, JSON.stringify(next));
-      return next;
-    });
-  }, []);
+  const revertDecision = useCallback(
+    (id: string) => {
+      const storageKey = getDecisionHistoryKey(activeClientId);
+      setDecisionHistory((prev) => {
+        const entry = prev.find((e) => e.id === id);
+        if (entry?.revertPatch) {
+          setInputs((inputs) => ({ ...inputs, ...entry.revertPatch }));
+        }
+        const next = prev.filter((e) => e.id !== id);
+        localStorage.setItem(storageKey, JSON.stringify(next));
+        return next;
+      });
+    },
+    [activeClientId],
+  );
 
   const updateMeetingStage = useCallback((stageId: ClientMeetingStageId) => {
     setMeetingState((prev) => {
@@ -1391,6 +1443,7 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       decisionHistory,
       logDecision,
       revertDecision,
+      deleteDecision,
       clearDecisionHistory,
       meetingState,
       updateMeetingStage,
@@ -1449,6 +1502,7 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       decisionHistory,
       logDecision,
       revertDecision,
+      deleteDecision,
       clearDecisionHistory,
       meetingState,
       updateMeetingStage,

@@ -9,6 +9,7 @@ import {
   WalletMinimal,
   Globe,
   Layers3,
+  History,
 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -17,6 +18,7 @@ import { EmptyState } from '../ui/EmptyState';
 import { PhaseTimelineBar } from '../charts/PhaseTimelineBar';
 import { MonteCarloFanChart } from '../charts/MonteCarloFanChart';
 import { ScenarioLab } from '../analytics/ScenarioLab';
+import { DecisionHistoryPanel } from '../analytics/DecisionHistoryPanel';
 import { ResultsCharts } from './ResultsCharts';
 import { ASSET_COLORS, ASSET_LABELS } from '../../lib/constants';
 import { guardNumber, formatOrDash } from '../../lib/planState';
@@ -389,6 +391,25 @@ export const ResultsStep = ({
                 </tbody>
               </table>
             </div>
+          </section>
+
+          {/* Decision Log */}
+          <section className="border-t border-border pt-6 space-y-4">
+            <div className="flex items-baseline justify-between gap-4 flex-wrap">
+              <div>
+                <h3 className="text-[15px] font-semibold text-ink tracking-tight flex items-center gap-2">
+                  <History size={15} strokeWidth={1.7} className="text-accent" aria-hidden="true" />
+                  Decision Log
+                </h3>
+                <p className="mt-0.5 text-xs text-muted">
+                  Dated advisory audit trail for this plan — log changes with custom dates, rationale, and 1-click revert.
+                </p>
+              </div>
+              <Link to="/decision-history" className="text-xs font-medium text-accent hover:underline shrink-0">
+                Open full timeline →
+              </Link>
+            </div>
+            <DecisionHistoryPanel />
           </section>
 
           {/* Linear Next Chapter Handoff */}

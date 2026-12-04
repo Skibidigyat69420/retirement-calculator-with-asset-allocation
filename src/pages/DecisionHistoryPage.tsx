@@ -66,11 +66,14 @@ export const DecisionHistoryPage = () => {
   );
   const latestNetWorth = guardNumber(timelineData[timelineData.length - 1]?.netWorth);
 
+  const clientLabel = inputs.client?.name?.trim() || 'Active household';
+
   return (
     <div className="space-y-8">
       <PageHeader
+        eyebrow={clientLabel}
         title="Decision History"
-        description="A chronological record of every strategic calibration — what changed, why it changed, and the projected impact — with the ability to revert."
+        description="A client-scoped chronological record of every strategic calibration — what changed, why it changed, and the projected impact — with the ability to revert."
       />
 
       {decisionHistory.length > 1 && wealthResult.isConfigured && (
