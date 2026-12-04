@@ -77,6 +77,8 @@ interface CalculatorContextType {
   removeGoal: (id: string) => void;
   wealthResult: WealthEngineResult;
   assumptions: AssumptionSet;
+  /** The assumption set the wealth engine is currently running on (mode applied). */
+  planningAssumptions: AssumptionSet;
   setAssumptions: React.Dispatch<React.SetStateAction<AssumptionSet>>;
   riskAnswers: RiskAnswers;
   setRiskAnswers: React.Dispatch<React.SetStateAction<RiskAnswers>>;
@@ -1413,6 +1415,7 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       removeGoal,
       wealthResult,
       assumptions,
+      planningAssumptions: deferredAssumptions,
       setAssumptions,
       riskAnswers,
       setRiskAnswers,
@@ -1473,6 +1476,7 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       removeGoal,
       wealthResult,
       assumptions,
+      deferredAssumptions,
       riskAnswers,
       setRiskAnswers,
       riskAnswerDetails,

@@ -111,22 +111,19 @@ export function calculateSWP(
   let depletionYear: number | null = null;
   let totalWithdrawn = 0;
 
+  // Start-of-year withdrawal, then growth (see retirementAnnuityFactor).
+  // `corpusLeft` is the true year-end balance. A year counts as depleted only
+  // when its withdrawal cannot be paid in full, so a corpus that is used up
+  // exactly by the final withdrawal is still sustainable.
+  const tolerance = 0.5;
   for (let y = 1; y <= maxYears; y++) {
-    const grossAnnual = (currentMonthly * 12) / taxFactor;
+    const grossAnnual = taxFactor > 0 ? (currentMonthly * 12) / taxFactor : Infinity;
 
-    if (currentCorpus <= 0) {
-      if (depletionYear === null) depletionYear = y - 1;
-      yearlyData.push({ year: y, monthlyNeed: round2(currentMonthly), corpusLeft: 0, withdrawn: 0 });
-      break;
-    }
-
-    const withdrawn = Math.min(currentCorpus, grossAnnual);
-    currentCorpus -= withdrawn;
+    const withdrawn = Math.max(0, Math.min(currentCorpus, grossAnnual));
+    const shortfall = withdrawn < grossAnnual - tolerance;
+    currentCorpus = Math.max(0, currentCorpus - withdrawn) * (1 + annualReturn / 100);
     totalWithdrawn += withdrawn;
-
-    if (currentCorpus <= 0 && depletionYear === null) {
-      depletionYear = y;
-    }
+    if (currentCorpus < tolerance) currentCorpus = 0;
 
     yearlyData.push({
       year: y,
@@ -135,7 +132,10 @@ export function calculateSWP(
       withdrawn: round2(withdrawn),
     });
 
-    currentCorpus = currentCorpus * (1 + annualReturn / 100);
+    if (shortfall) {
+      depletionYear = y;
+      break;
+    }
     currentMonthly = currentMonthly * (1 + inflation / 100);
   }
 
@@ -146,6 +146,34 @@ export function calculateSWP(
     totalWithdrawn: round2(totalWithdrawn),
     yearlyData,
   };
+}
+
+/**
+ * Present-value factor for an inflation-indexed withdrawal stream.
+ *
+ * Single timing convention used across the app (Retirement page, SWP
+ * schedule, sensitivity matrix, wealth engine and server): each year's
+ * withdrawal is taken at the START of the year, then the remainder grows.
+ * The first withdrawal equals the need at retirement and each later one is
+ * inflated once more. That is an annuity-due on the real return:
+ *   factor = Σ_{k=0}^{n-1} (1 + realReturn)^-k
+ */
+export function retirementAnnuityFactor(annualReturn: number, inflation: number, years: number): number {
+  if (years <= 0) return 0;
+  const realReturn = (1 + annualReturn / 100) / (1 + inflation / 100) - 1;
+  if (Math.abs(realReturn) < 1e-12) return years;
+  return ((1 - Math.pow(1 + realReturn, -years)) / realReturn) * (1 + realReturn);
+}
+
+/** Corpus needed at retirement to fund `firstYearWithdrawal` (gross), indexed to inflation, for `years`. */
+export function requiredRetirementCorpus(
+  firstYearWithdrawal: number,
+  annualReturn: number,
+  inflation: number,
+  years: number,
+): number {
+  if (firstYearWithdrawal <= 0) return 0;
+  return firstYearWithdrawal * retirementAnnuityFactor(annualReturn, inflation, years);
 }
 
 export interface SustainableSWPResult {
@@ -173,11 +201,8 @@ export function calculateSustainableSWP(
   if (corpus <= 0 || years <= 0) {
     return { monthlyWithdrawal: 0, withdrawalRate: 0 };
   }
-  const realReturn = (1 + annualReturn / 100) / (1 + inflation / 100) - 1;
-  const sustainableGrossAnnual =
-    realReturn > 0
-      ? (corpus * realReturn) / (1 - Math.pow(1 + realReturn, -years))
-      : corpus / years;
+  const factor = retirementAnnuityFactor(annualReturn, inflation, years);
+  const sustainableGrossAnnual = factor > 0 ? corpus / factor : 0;
   const monthlyWithdrawal = (sustainableGrossAnnual * (1 - taxRate / 100)) / 12;
   return {
     monthlyWithdrawal: round2(monthlyWithdrawal),
@@ -318,15 +343,8 @@ export function calculateRetirementCorpus(
   const monthlyNeedAtRetirement = monthlyNeedToday * Math.pow(1 + infl, yearsToRetirement);
   const annualNeedAtRetirement = monthlyNeedAtRetirement * 12;
 
-  let requiredCorpus: number;
-  if (realReturn <= 0) {
-    requiredCorpus = annualNeedAtRetirement * retirementYears;
-  } else {
-    // Finite-horizon annuity (capital preservation not assumed).
-    const annuityFactor =
-      (1 - Math.pow(1 + realReturn, -retirementYears)) / realReturn;
-    requiredCorpus = annualNeedAtRetirement * annuityFactor;
-  }
+  // Finite-horizon annuity-due (capital preservation not assumed).
+  const requiredCorpus = requiredRetirementCorpus(annualNeedAtRetirement, postRetirementReturn, inflation, retirementYears);
 
   // Reverse: given the required corpus, what flat monthly amount could be
   // withdrawn forever at the real return? Useful for sanity-check.

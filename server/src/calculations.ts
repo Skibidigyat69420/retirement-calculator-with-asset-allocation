@@ -1,6 +1,7 @@
 import type { Profile } from './types.js';
 import { createEmptyPlan } from '../../src/lib/scenarios.js';
 import { runWealthEngine } from '../../src/lib/wealthEngine.js';
+import { requiredRetirementCorpus } from '../../src/lib/calculators.js';
 
 type EngineAssumptions = Parameters<typeof runWealthEngine>[1];
 
@@ -48,14 +49,74 @@ function number(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
-/** Accepts both percentage-point values (6) and decimal values (0.06). */
+/**
+ * Plan snapshots store rates in percentage points (6 = 6%), the same unit the
+ * wealth engine divides by 100. Fallbacks are decimals.
+ */
 function rate(value: unknown, fallback: number): number {
-  const parsed = number(value, fallback);
-  return parsed > 1 ? parsed / 100 : parsed;
+  return typeof value === 'number' && Number.isFinite(value) ? value / 100 : fallback;
 }
 
 function amount(item: JsonObject): number {
-  return Math.max(0, number(item.currentValue ?? item.amount ?? item.balance));
+  return Math.max(0, number(item.currentValue ?? item.value ?? item.outstandingAmount ?? item.principal ?? item.amount ?? item.balance));
+}
+
+const ASSET_CATEGORIES = ['equity', 'debt', 'gold', 'realestate', 'liquid', 'other'] as const;
+const GOAL_PRIORITIES = ['essential', 'important', 'aspirational'] as const;
+
+function text(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.trim() ? value : fallback;
+}
+
+/**
+ * Client-profile rows are stored in the API's shape ({assetCategory,
+ * currentValue, expectedReturn}) by the web app, while older callers and tests
+ * use the engine's shape ({category, value, returnRate}). Accept both and
+ * hand the engine exactly what it expects.
+ */
+function toEngineAsset(row: JsonObject) {
+  const rawCategory = row.category ?? row.assetCategory ?? row.assetType;
+  const category = ASSET_CATEGORIES.includes(rawCategory as typeof ASSET_CATEGORIES[number])
+    ? rawCategory as typeof ASSET_CATEGORIES[number]
+    : 'other';
+  return {
+    id: String(row.id ?? ''),
+    name: text(row.name, 'Asset'),
+    category,
+    value: amount(row),
+    returnRate: number(row.returnRate ?? row.expectedReturn),
+    currency: text(row.currency, 'INR'),
+    liquidateAtRetirement: Boolean(row.liquidateAtRetirement),
+  };
+}
+
+function toEngineLiability(row: JsonObject) {
+  const metadata = record(row.metadata);
+  return {
+    id: String(row.id ?? ''),
+    name: text(row.name, 'Liability'),
+    principal: amount(row),
+    rate: number(row.rate ?? row.interestRate),
+    tenureYears: Math.max(1, number(row.tenureYears ?? metadata.tenureYears, 1)),
+    monthlyPayment: Math.max(0, number(row.monthlyPayment)),
+    includeInExpenses: (row.includeInExpenses ?? metadata.includeInExpenses) !== false,
+  };
+}
+
+function toEngineGoal(row: JsonObject) {
+  const priority = GOAL_PRIORITIES.includes(row.priority as typeof GOAL_PRIORITIES[number])
+    ? row.priority as typeof GOAL_PRIORITIES[number]
+    : 'important';
+  return {
+    id: String(row.id ?? ''),
+    name: text(row.name, 'Goal'),
+    targetAmount: Math.max(0, number(row.targetAmount)),
+    yearsToGoal: Math.max(0, number(row.yearsToGoal)),
+    priority,
+    inflation: number(row.inflation ?? row.inflationRate),
+    recurring: Boolean(row.recurring),
+    currency: text(row.currency, 'INR'),
+  };
 }
 
 function active(items: JsonObject[]): JsonObject[] {
@@ -98,9 +159,9 @@ function toEngineInputs(snapshot: JsonObject, profile: Profile) {
     client: { ...defaults.client, ...savedClient },
     annualIncome: number(saved.annualIncome, income ? annualAmount(income) : defaults.annualIncome),
     monthlyLivingExpenses: number(saved.monthlyLivingExpenses ?? saved.monthlyExpenditure, expense ? number(expense.monthlyAmount) : defaults.monthlyLivingExpenses),
-    assets: active(profile.assets.map(record)) as unknown as typeof defaults.assets,
-    liabilities: active(profile.liabilities.map(record)) as unknown as typeof defaults.liabilities,
-    goals: active(profile.goals.map(record)) as unknown as typeof defaults.goals,
+    assets: active(profile.assets.map(record)).map(toEngineAsset) as typeof defaults.assets,
+    liabilities: active(profile.liabilities.map(record)).map(toEngineLiability) as typeof defaults.liabilities,
+    goals: active(profile.goals.map(record)).map(toEngineGoal) as typeof defaults.goals,
     sip: { ...defaults.sip, ...record(saved.sip), amount: number(record(saved.sip).amount, sip ? number(sip.monthlyAmount) : defaults.sip.amount) },
     swp: { ...defaults.swp, ...record(saved.swp), monthlyNeedToday: number(record(saved.swp).monthlyNeedToday, swp ? number(swp.monthlyAmount) : defaults.swp.monthlyNeedToday) },
   };
@@ -178,12 +239,13 @@ export function calculatePlan(snapshot: JsonObject, assumptionsSnapshot: JsonObj
   const projectedCorpus = hasTimeline
     ? futureValue(Math.max(0, netWorth), annualContribution, assumedReturn, yearsToRetirement)
     : Math.max(0, netWorth);
-  const annualNeedAtRetirement = monthlyNeed * 12 * Math.pow(1 + inflation, yearsToRetirement);
-  const realReturn = ((1 + postRetirementReturn) / (1 + inflation)) - 1;
-  const requiredCorpus = hasTimeline && annualNeedAtRetirement > 0
-    ? realReturn > 0
-      ? annualNeedAtRetirement * (1 - Math.pow(1 + realReturn, -retirementYears)) / realReturn
-      : annualNeedAtRetirement * retirementYears
+  // Same gross-of-tax, start-of-year annuity the Retirement page uses.
+  const taxFactor = 1 - Math.min(Math.max(number(swp.taxRate), 0), 100) / 100;
+  const annualNeedAtRetirement = taxFactor > 0
+    ? (monthlyNeed * 12 * Math.pow(1 + inflation, yearsToRetirement)) / taxFactor
+    : 0;
+  const requiredCorpus = hasTimeline
+    ? requiredRetirementCorpus(annualNeedAtRetirement, postRetirementReturn * 100, inflation * 100, retirementYears)
     : 0;
   const fundingRatio = requiredCorpus > 0 ? projectedCorpus / requiredCorpus : projectedCorpus > 0 ? 1 : 0;
   const engineInputs = toEngineInputs(snapshot, profile);

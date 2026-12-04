@@ -4,6 +4,8 @@ import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
 import { useCalculator } from '../../context/CalculatorContext';
 import { formatCurrencyCompact } from '../../lib/formatters';
+import { requiredRetirementCorpus } from '../../lib/calculators';
+import { projectCorpusAtAges } from '../../lib/wealthEngine';
 
 interface MatrixCell {
   retAge: number;
@@ -20,7 +22,7 @@ const AGE_OFFSETS = [-3, -1, 0, 2, 5];
 const EXPENSE_MULTIPLIERS = [0.75, 0.9, 1.0, 1.15, 1.3];
 
 export const RetirementSensitivityMatrix = () => {
-  const { inputs, wealthResult, updateInputs, showToast } = useCalculator();
+  const { inputs, planningAssumptions, updateInputs, showToast } = useCalculator();
 
   const [selectedCell, setSelectedCell] = useState<MatrixCell | null>(null);
 
@@ -30,32 +32,26 @@ export const RetirementSensitivityMatrix = () => {
       .filter((age) => age > inputs.currentAge && age < inputs.lifeExpectancy);
   }, [inputs.retirementAge, inputs.currentAge, inputs.lifeExpectancy]);
 
+  // Corpus at each candidate age assuming the client keeps saving until then.
+  const projectedByAge = useMemo(
+    () => projectCorpusAtAges(inputs, planningAssumptions, retirementAges),
+    [inputs, planningAssumptions, retirementAges],
+  );
+
   const matrix: MatrixCell[][] = useMemo(() => {
-    const postRetReturn = inputs.swp.postRetirementReturn / 100;
     const infl = inputs.inflation / 100;
-    const realReturn = (1 + postRetReturn) / (1 + infl) - 1;
     const taxFactor = 1 - inputs.swp.taxRate / 100;
 
     return retirementAges.map((retAge) => {
       const yearsToRet = Math.max(0, retAge - inputs.currentAge);
       const distYears = Math.max(1, inputs.lifeExpectancy - retAge);
-
-      // Estimate projected corpus at this retirement age from snapshot trajectory
-      const snap = wealthResult.snapshots.find((s) => s.age === retAge);
-      const projected =
-        snap?.total ??
-        (wealthResult.netWorth * Math.pow(1.08, yearsToRet) +
-          (inputs.sip.amount * 12 * (Math.pow(1.08, yearsToRet) - 1)) / 0.08);
+      const projected = projectedByAge[retAge] ?? 0;
 
       return EXPENSE_MULTIPLIERS.map((mult) => {
         const monthlyToday = inputs.swp.monthlyNeedToday * mult;
         const monthlyAtRet = monthlyToday * Math.pow(1 + infl, yearsToRet);
-        const annualGross = (monthlyAtRet * 12) / taxFactor;
-
-        let required = annualGross * distYears;
-        if (realReturn > 0) {
-          required = (annualGross * (1 - Math.pow(1 + realReturn, -distYears))) / realReturn;
-        }
+        const annualGross = taxFactor > 0 ? (monthlyAtRet * 12) / taxFactor : 0;
+        const required = requiredRetirementCorpus(annualGross, inputs.swp.postRetirementReturn, inputs.inflation, distYears);
 
         const surplus = projected - required;
         const surplusPercent = required > 0 ? (surplus / required) * 100 : 0;
@@ -73,7 +69,7 @@ export const RetirementSensitivityMatrix = () => {
         };
       });
     });
-  }, [retirementAges, inputs, wealthResult]);
+  }, [retirementAges, inputs, projectedByAge]);
 
   const handleApplyScenario = (cell: MatrixCell) => {
     updateInputs({

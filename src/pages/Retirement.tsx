@@ -40,7 +40,7 @@ import { NominalRealChart } from '../components/charts/NominalRealChart';
 import { SWPDrawdownChart } from '../components/charts/SWPDrawdownChart';
 import { WorkflowFooter } from '../components/layout/WorkflowFooter';
 import { useCalculator } from '../context/CalculatorContext';
-import { calculateSWP, calculateSustainableSWP } from '../lib/calculators';
+import { calculateSWP, calculateSustainableSWP, requiredRetirementCorpus } from '../lib/calculators';
 import { formatCurrency, formatCurrencyCompact, formatPercent } from '../lib/formatters';
 import { guardNumber, formatOrDash } from '../lib/planState';
 import { requiredMonthlySIPForGoal } from '../lib/goals';
@@ -177,15 +177,11 @@ export const Retirement = () => {
   }, [wealthResult.snapshots, inputs.retirementAge]);
 
   const requiredCorpus = useMemo(() => {
-    const annualNeedAtRetirement = (monthlyNeedAtRetirement * 12) / (1 - inputs.swp.taxRate / 100);
-    const postRetReturn = inputs.swp.postRetirementReturn / 100;
-    const infl = inputs.inflation / 100;
-    const realReturn = (1 + postRetReturn) / (1 + infl) - 1;
-    if (realReturn <= 0) return annualNeedAtRetirement * distributionYears;
-    return (
-      (annualNeedAtRetirement * (1 - Math.pow(1 + realReturn, -distributionYears))) / realReturn
-    );
-  }, [monthlyNeedAtRetirement, inputs.swp.postRetirementReturn, inputs.inflation, distributionYears, inputs.swp.taxRate]);
+    const taxFactor = 1 - inputs.swp.taxRate / 100;
+    if (taxFactor <= 0) return 0;
+    const annualNeedAtRetirement = (monthlyNeedAtRetirement * 12) / taxFactor;
+    return requiredRetirementCorpus(annualNeedAtRetirement, inputs.swp.postRetirementReturn, inputs.inflation, distributionYears);
+  },[monthlyNeedAtRetirement, inputs.swp.postRetirementReturn, inputs.inflation, distributionYears, inputs.swp.taxRate]);
 
   const gap = projectedCorpusAtRetirement - requiredCorpus;
   const successRate = wealthResult.monteCarlo.successRate * 100;

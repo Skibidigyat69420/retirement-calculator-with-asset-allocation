@@ -503,3 +503,65 @@ test('database-backed API refuses to start without its field-encryption key', ()
     else process.env.FIELD_ENCRYPTION_KEY = originalKey;
   }
 });
+
+test('calculate accepts the row shapes the web app stores and returns real projections', async () => {
+  const app = await buildApp(createInMemoryStore());
+  try {
+    const login = await request(app, { method: 'POST', url: '/api/v1/auth/dev-login', payload: { email: 'adviser@soundthesis.local' } });
+    const headers = { authorization: `Bearer ${login.body.token}`, 'x-organization-id': login.body.memberships[0].organizationId };
+    const client = await request(app, { method: 'POST', url: '/api/v1/clients', headers, payload: { firstName: 'Shape', lastName: 'Check' } });
+    const clientId = client.body.id as string;
+
+    // Exactly the payloads CalculatorContext sends for a new asset, liability and goal.
+    const asset = await request(app, {
+      method: 'POST', url: `/api/v1/clients/${clientId}/assets`, headers,
+      payload: { name: 'Equity MF', assetType: 'equity', assetCategory: 'equity', currency: 'INR', currentValue: 5_000_000, expectedReturn: 12, liquidateAtRetirement: true },
+    });
+    assert.equal(asset.response.statusCode, 201);
+    await request(app, {
+      method: 'POST', url: `/api/v1/clients/${clientId}/liabilities`, headers,
+      payload: { name: 'Home loan', liabilityType: 'loan', outstandingAmount: 2_000_000, interestRate: 8.5, monthlyPayment: 25_000, metadata: { tenureYears: 10, includeInExpenses: true } },
+    });
+    await request(app, {
+      method: 'POST', url: `/api/v1/clients/${clientId}/goals`, headers,
+      payload: { name: 'Education', targetAmount: 1_000_000, yearsToGoal: 10, priority: 'important', inflationRate: 8, recurring: false },
+    });
+
+    const plan = await request(app, { method: 'POST', url: `/api/v1/clients/${clientId}/plans`, headers, payload: { name: 'Plan' } });
+    const planId = plan.body.id as string;
+    await request(app, {
+      method: 'POST', url: `/api/v1/plans/${planId}/versions`, headers,
+      payload: {
+        inputSnapshot: {
+          currentAge: 35, retirementAge: 60, lifeExpectancy: 85, inflation: 6,
+          sip: { amount: 50_000, stepUp: 0, equitySplit: 100, debtSplit: 0, equityReturn: 12, debtReturn: 7 },
+          swp: { monthlyNeedToday: 100_000, postRetirementReturn: 8, taxRate: 0, startAge: 60, endAge: 85 },
+        },
+        assumptionsSnapshot: {},
+      },
+    });
+
+    const calculation = await request(app, { method: 'POST', url: `/api/v1/plans/${planId}/calculate`, headers, payload: {} });
+    assert.equal(calculation.response.statusCode, 200);
+    const result = calculation.body.result;
+    assert.equal(result.investableAssets, 5_000_000);
+    assert.equal(result.totalLiabilities, 2_000_000);
+    assert.equal(result.netWorth, 3_000_000);
+    // ₹50L at 12% plus a ₹50k/month SIP for 25 years is well above ₹10Cr.
+    assert.ok(result.projectedCorpus > 100_000_000, `projectedCorpus was ${result.projectedCorpus}`);
+    assert.ok(result.requiredCorpus > 0);
+    assert.ok(result.probabilityOfSuccess > 0);
+  } finally {
+    await app.close();
+  }
+});
+
+test('calculate reads rates as percentage points, so 1% inflation is not 100%', async () => {
+  const { calculatePlan } = await import('../src/calculations.js');
+  const profile = { assets: [], liabilities: [], goals: [], cashflows: [] } as unknown as Parameters<typeof calculatePlan>[2];
+  const base = { currentAge: 35, retirementAge: 60, lifeExpectancy: 85, sip: { amount: 50_000 }, swp: { monthlyNeedToday: 100_000, postRetirementReturn: 8 } };
+  const one = calculatePlan({ ...base, inflation: 1 }, {}, profile, 'seed');
+  const six = calculatePlan({ ...base, inflation: 6 }, {}, profile, 'seed');
+  assert.ok(one.requiredCorpus < six.requiredCorpus, 'higher inflation needs a larger corpus');
+  assert.ok(one.requiredCorpus < 1e10, `requiredCorpus at 1% inflation was ${one.requiredCorpus}`);
+});

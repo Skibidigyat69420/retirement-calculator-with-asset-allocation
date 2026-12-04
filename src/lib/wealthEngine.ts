@@ -395,6 +395,7 @@ function simulateOnePath(
   const accYears = Math.max(0, retirementAge - currentAge);
   const distYears = Math.max(0, lifeExpectancy - retirementAge);
   const infl = inflation / 100;
+  const postRetirementReturn = Number.isFinite(swp.postRetirementReturn) ? swp.postRetirementReturn / 100 : 0;
   let currentIncome = annualIncome;
 
   const state: SimulationState = {
@@ -445,16 +446,56 @@ function simulateOnePath(
   for (let y = 1; y <= accYears + distYears; y++) {
     const phase: 'accumulation' | 'distribution' = y <= accYears ? 'accumulation' : 'distribution';
 
+    if (phase === 'distribution' && y === accYears + 1) {
+      // Assets not flagged liquidateAtRetirement stay invested but leave the
+      // SWP corpus. Carve them out before this year's growth so each slice
+      // earns its own return.
+      const retainedTotal = Object.values(state.retained).reduce((a, b) => a + b, 0);
+      if (retainedTotal > 0) {
+        CATEGORIES.forEach((c) => {
+          state.values[c] = Math.max(0, state.values[c] - state.retained[c]);
+        });
+        state.cashFlows.push({ year: y, age: currentAge + y, type: 'other', amount: retainedTotal, description: 'Assets retained at retirement (excluded from SWP corpus)' });
+      }
+    }
+
+    if (phase === 'distribution') {
+      // SWP withdrawals are taken at the start of each retirement year, then
+      // the remainder grows (same convention as requiredRetirementCorpus).
+      const yearsSinceRetirement = y - accYears;
+      const monthlyNeed = swp.monthlyNeedToday * Math.pow(1 + infl, accYears + yearsSinceRetirement - 1);
+      const taxFactor = 1 - swp.taxRate / 100;
+      const grossAnnual = taxFactor > 0 ? (monthlyNeed * 12) / taxFactor : Infinity;
+      const total = Object.values(state.values).reduce((a, b) => a + b, 0);
+      // Half-rupee tolerance so an exactly funded final year is not a shortfall.
+      if (total + 0.5 >= grossAnnual) {
+        const ratio = total > 0 ? Math.min(1, grossAnnual / total) : 0;
+        CATEGORIES.forEach((c) => (state.values[c] *= 1 - ratio));
+        state.totalWithdrawn += grossAnnual;
+        state.cashFlows.push({ year: y, age: currentAge + y, type: 'withdrawal', amount: grossAnnual, description: 'Annual SWP withdrawal' });
+      } else {
+        if (state.depletionAge === null) state.depletionAge = currentAge + y - 1;
+        CATEGORIES.forEach((c) => (state.values[c] = 0));
+        state.totalWithdrawn += total;
+        state.cashFlows.push({ year: y, age: currentAge + y, type: 'withdrawal', amount: total, description: 'SWP shortfall' });
+      }
+    }
+
     const returns = useMeanReturns
       ? means
       : correlatedReturns(L, means, randomSource);
     const fxReturns = useMeanReturns
       ? CATEGORIES.map((cat) => fxStats[cat].mean)
       : sampleFXReturn(fxStats, randomSource);
+    // During drawdown the SWP corpus earns the adviser's post-retirement
+    // return (keeping each class's random shock); retained assets keep their
+    // own asset-class returns. Unset (0) falls back to asset-class means.
+    const corpusMeanOverride = phase === 'distribution' && postRetirementReturn > 0 ? postRetirementReturn : null;
     CATEGORIES.forEach((c, i) => {
       const mean = customMeans[i];
-      state.values[c] = state.values[c] * (1 + returns[i] - means[i] + mean) * (1 + fxReturns[i]);
-      state.retained[c] = state.retained[c] * (1 + returns[i] - means[i] + mean) * (1 + fxReturns[i]);
+      const shock = returns[i] - means[i];
+      state.values[c] = state.values[c] * (1 + shock + (corpusMeanOverride ?? mean)) * (1 + fxReturns[i]);
+      state.retained[c] = state.retained[c] * (1 + shock + mean) * (1 + fxReturns[i]);
     });
 
     if (phase === 'accumulation') {
@@ -494,11 +535,14 @@ function simulateOnePath(
             state.goalSuccess[idx] = true;
             state.cashFlows.push({ year: y, age: currentAge + y, type: 'goal', amount: futureValue, description: `Goal: ${goal.name}` });
           } else {
-            // Use all available liquid capital for the goal, but do not wipe out
-            // retained assets — they should continue growing for later goals/SWP.
-            CATEGORIES.forEach((c) => (state.values[c] = 0));
-            state.totalGoalsFunded += total;
-            state.cashFlows.push({ year: y, age: currentAge + y, type: 'goal', amount: total, description: `Goal shortfall: ${goal.name}` });
+            // Use all available non-retained capital for the goal. Retained
+            // assets are a subset of `values` until retirement; leave that
+            // slice in place so it keeps growing for later goals/SWP.
+            const retainedTotal = Object.values(state.retained).reduce((a, b) => a + b, 0);
+            const available = Math.max(0, total - retainedTotal);
+            CATEGORIES.forEach((c) => (state.values[c] = Math.min(state.values[c], state.retained[c])));
+            state.totalGoalsFunded += available;
+            state.cashFlows.push({ year: y, age: currentAge + y, type: 'goal', amount: available, description: `Goal shortfall: ${goal.name}` });
           }
         }
       });
@@ -508,31 +552,6 @@ function simulateOnePath(
       state.cashFlows.push({ year: y, age: currentAge + y, type: 'tax', amount: tax, description: 'Estimated income tax' });
       currentIncome *= (1 + infl);
     } else {
-      const yearsSinceRetirement = y - accYears;
-      if (yearsSinceRetirement === 1) {
-        // Assets not flagged liquidateAtRetirement stay invested but leave the SWP corpus.
-        const retainedTotal = Object.values(state.retained).reduce((a, b) => a + b, 0);
-        if (retainedTotal > 0) {
-          CATEGORIES.forEach((c) => {
-            state.values[c] = Math.max(0, state.values[c] - state.retained[c]);
-          });
-          state.cashFlows.push({ year: y, age: currentAge + y, type: 'other', amount: retainedTotal, description: 'Assets retained at retirement (excluded from SWP corpus)' });
-        }
-      }
-      const monthlyNeed = swp.monthlyNeedToday * Math.pow(1 + infl, accYears + yearsSinceRetirement - 1);
-      const grossAnnual = (monthlyNeed * 12) / (1 - swp.taxRate / 100);
-      const total = Object.values(state.values).reduce((a, b) => a + b, 0);
-      if (total >= grossAnnual) {
-        const ratio = total > 0 ? grossAnnual / total : 0;
-        CATEGORIES.forEach((c) => (state.values[c] *= 1 - ratio));
-        state.totalWithdrawn += grossAnnual;
-        state.cashFlows.push({ year: y, age: currentAge + y, type: 'withdrawal', amount: grossAnnual, description: 'Annual SWP withdrawal' });
-      } else {
-        if (state.depletionAge === null) state.depletionAge = currentAge + y - 1;
-        CATEGORIES.forEach((c) => (state.values[c] = 0));
-        state.cashFlows.push({ year: y, age: currentAge + y, type: 'withdrawal', amount: total, description: 'SWP shortfall' });
-      }
-
       // Fund goals maturing during retirement (distribution phase)
       sortedGoals.forEach(({ goal, idx, futureValue }) => {
         if (goal.yearsToGoal === y) {
@@ -553,12 +572,16 @@ function simulateOnePath(
       });
     }
 
+    // Until retirement, retained assets are already inside `values` (they are
+    // only carved out in the first distribution year), so adding `retained`
+    // here would count them twice.
+    const retainedCarvedOut = phase === 'distribution';
     state.yearlyValues.push(
       Object.values(state.values).reduce((a, b) => a + b, 0) +
-        Object.values(state.retained).reduce((a, b) => a + b, 0),
+        (retainedCarvedOut ? Object.values(state.retained).reduce((a, b) => a + b, 0) : 0),
     );
     const categorySnapshot = { ...state.values };
-    CATEGORIES.forEach((c) => (categorySnapshot[c] += state.retained[c]));
+    if (retainedCarvedOut) CATEGORIES.forEach((c) => (categorySnapshot[c] += state.retained[c]));
     state.yearlyCategoryValues.push(categorySnapshot);
   }
 
@@ -725,15 +748,8 @@ function buildMonteCarlo(
   };
 }
 
-export function runWealthEngine(
-  inputs: MasterPlanInputs,
-  assumptions: AssumptionSet,
-  riskProfile?: { profile?: RiskProfile; score?: number },
-  targetOverrides?: Record<AssetCategory, number> | null,
-  seed?: string | number | null,
-): WealthEngineResult {
-  const seededRandom = createSeededRandom(seed);
-  const randomSource = seededRandom ? seededRandom.random : Math.random;
+/** Normalise every money input to INR using the assumption set spot rates. */
+function convertInputsToInr(inputs: MasterPlanInputs, assumptions: AssumptionSet) {
   const toInr = (amount: number, currency?: string) =>
     amount * (assumptions?.fx?.[currency || 'INR']?.spotRate || 1.0);
   const convertedLiabilities = inputs.liabilities.map((liability) => ({
@@ -781,6 +797,42 @@ export function runWealthEngine(
       targetAmount: g.targetAmount * (assumptions?.fx?.[g.currency || 'INR']?.spotRate || 1.0)
     }))
   };
+  return convertedInputs;
+}
+
+/**
+ * Deterministic (mean-return) corpus the plan would reach at each of `ages`
+ * if the client kept saving until that age. Used to compare alternative
+ * retirement ages fairly: the base plan's snapshots after its own retirement
+ * age are already drawing down, so they cannot stand in for "retire later".
+ */
+export function projectCorpusAtAges(
+  inputs: MasterPlanInputs,
+  assumptions: AssumptionSet,
+  ages: number[],
+): Record<number, number> {
+  const result: Record<number, number> = {};
+  const validAges = ages.filter((age) => age > inputs.currentAge && age < inputs.lifeExpectancy);
+  if (validAges.length === 0 || isEffectivelyEmpty(inputs)) return result;
+  const converted = convertInputsToInr(inputs, assumptions);
+  const { snapshots } = buildSnapshots({ ...converted, retirementAge: Math.max(...validAges) }, assumptions);
+  validAges.forEach((age) => {
+    const snap = snapshots.find((s) => s.age === age);
+    if (snap) result[age] = snap.total;
+  });
+  return result;
+}
+
+export function runWealthEngine(
+  inputs: MasterPlanInputs,
+  assumptions: AssumptionSet,
+  riskProfile?: { profile?: RiskProfile; score?: number },
+  targetOverrides?: Record<AssetCategory, number> | null,
+  seed?: string | number | null,
+): WealthEngineResult {
+  const seededRandom = createSeededRandom(seed);
+  const randomSource = seededRandom ? seededRandom.random : Math.random;
+  const convertedInputs = convertInputsToInr(inputs, assumptions);
 
   const { lifeExpectancy, assets, sip, stp, goals, annualIncome, monthlyExpenditure } = convertedInputs;
   const { currentAge, retirementAge } = convertedInputs;
