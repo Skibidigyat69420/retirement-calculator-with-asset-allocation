@@ -1,6 +1,6 @@
 import { Suspense, lazy, type ComponentType } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { MotionConfig, motion } from 'framer-motion';
 import { CalculatorProvider } from './context/CalculatorContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './lib/theme';
@@ -83,15 +83,7 @@ function AnimatedRoutes() {
   const location = useLocation();
 
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={location.pathname}
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -4 }}
-        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-        className="route-stage"
-      >
+    <div key={location.pathname} className="route-stage">
         <Routes location={location}>
           <Route path="/" element={<IPSWorkspace />} />
           <Route path="/clients" element={<Practitioner />} />
@@ -122,8 +114,7 @@ function AnimatedRoutes() {
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </motion.div>
-    </AnimatePresence>
+      </div>
   );
 }
 

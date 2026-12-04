@@ -72,8 +72,8 @@ export const DecisionHistoryPage = () => {
     <div className="space-y-8">
       <PageHeader
         eyebrow={clientLabel}
-        title="Decision History"
-        description="A client-scoped chronological record of every strategic calibration — what changed, why it changed, and the projected impact — with the ability to revert."
+        title="Decision history"
+        description="Every change to this household’s plan: what changed, why, and its effect. Any entry can be reverted."
       />
 
       {decisionHistory.length > 1 && wealthResult.isConfigured && (

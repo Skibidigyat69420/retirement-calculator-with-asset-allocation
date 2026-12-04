@@ -32,7 +32,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useCalculator } from '../context/CalculatorContext';
-import { categoryLabels, defaultState, generateIPSMarkdown, type IPSState } from '../lib/ipsMarkdown';
+import { categoryLabels, generateIPSMarkdown, standardPolicyState, type IPSState } from '../lib/ipsMarkdown';
 import type { AssetCategory, GoalPriority } from '../types';
 import { formatCurrency, formatCurrencyCompact } from '../lib/formatters';
 import {
@@ -501,7 +501,7 @@ export function IPSWorkspacePage() {
 
   // IPS State for document generation
   const ipsState = useMemo<IPSState>(() => {
-    const base = defaultState();
+    const base = standardPolicyState();
     return {
       ...base,
       client: {
@@ -689,16 +689,16 @@ export function IPSWorkspacePage() {
   const activeIndex = steps.findIndex((s) => s.id === step);
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-ink">
+    <div className="w-full text-ink">
       {/* ═══ Header & Client Relationship Bar (Horizontal Top) ═══ */}
       <header className="border-b border-border pb-6 mb-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
-              Investment Policy Statement
+            <h1 className="font-display text-[clamp(1.75rem,2.2vw,2.125rem)] leading-[1.15] text-ink">
+              Investment policy statement
             </h1>
-            <p className="text-sm text-muted mt-1 max-w-2xl">
-              SoundThesis Capital Institutional Policy Standard · relationship CRM, policy guidance and ratification in one working view.
+            <p className="text-[14.5px] text-muted mt-2 max-w-2xl">
+              Draft the policy, keep relationship notes and record the client's sign-off.
             </p>
           </div>
 
@@ -809,7 +809,7 @@ export function IPSWorkspacePage() {
               className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border bg-surface hover:bg-sunken text-xs font-medium text-ink transition-colors cursor-pointer"
             >
               <Plus size={14} />
-              <span className="hidden sm:inline">New Client</span>
+              <span className="hidden sm:inline">New household</span>
             </button>
 
             {/* Export Dossier button */}
@@ -820,7 +820,7 @@ export function IPSWorkspacePage() {
               title="Export Client Wealth Dossier"
             >
               <Printer size={14} className="text-accent-strong" />
-              <span>Export Dossier</span>
+              <span>Export dossier</span>
             </button>
 
             {/* Save button */}
@@ -831,7 +831,7 @@ export function IPSWorkspacePage() {
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-accent hover:bg-accent-strong text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
             >
               <Save size={14} />
-              <span>{saving ? 'Saving…' : 'Save Mandate'}</span>
+              <span>{saving ? 'Saving…' : 'Save policy'}</span>
             </button>
           </div>
         </div>
@@ -877,68 +877,66 @@ export function IPSWorkspacePage() {
       </header>
 
       {/* Institutional IPS lead block — the main view opens on the mandate, not a generic dashboard. */}
-      <section className="rounded-2xl border border-inkfill bg-inkfill text-on-inkfill overflow-hidden mb-6 shadow-card" aria-labelledby="ips-lead-title">
-        <div className="grid lg:grid-cols-[1.25fr_0.75fr] gap-0">
-          <div className="p-5 sm:p-7">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tracking-wide text-on-inkfill/60">
-              <span>REF: IPS-{(inputs.client.reviewDate || new Date().toISOString().slice(0, 10)).replaceAll('-', '')}</span>
-              <span className="h-1 w-1 rounded-full bg-accent" />
-              <span>PRIVATE WEALTH MANAGEMENT</span>
-            </div>
-            <p className="mt-5 text-xs font-semibold uppercase tracking-[0.14em] text-accent">Client mandate</p>
-            <h2 id="ips-lead-title" className="mt-2 text-3xl sm:text-4xl font-semibold tracking-tight leading-[1.02]">
-              {inputs.client.name || activeClient?.name || 'Select a client relationship'}
+      <section className="mb-6 rounded-[10px] border border-border bg-surface" aria-labelledby="ips-lead-title">
+        <div className="flex flex-col gap-4 px-5 pt-5 pb-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+          <div className="min-w-0">
+            <p className="text-[12px] text-muted">
+              Policy <span className="font-code text-[11.5px]">IPS-{(inputs.client.reviewDate || new Date().toISOString().slice(0, 10)).replaceAll('-', '')}</span>
+            </p>
+            <h2 id="ips-lead-title" className="mt-1 font-display text-[1.625rem] font-medium leading-tight text-ink">
+              {inputs.client.name || activeClient?.name || 'No household selected'}
             </h2>
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-on-inkfill/70">A living governance charter. Current plan data flows in; policy suggestions, review dates and ratification remain explicit adviser decisions.</p>
-            <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-px overflow-hidden rounded-lg border border-white/15 bg-white/15">
-              {[
-                ['Fiduciary adviser', inputs.client.advisor || 'SoundThesis Capital'],
-                ['Portfolio NAV', formatCurrencyCompact(wealthResult.netWorth || activeClient?.financialSummary?.netWorth || 0)],
-                ['Risk budget', hasRiskAnswers ? `${riskProfile.label} · ${riskProfile.maxDrawdown}% drawdown` : 'Awaiting assessment'],
-                ['Mandate status', activeClient?.stage || 'Discovery'],
-              ].map(([label, value]) => <div key={label} className="bg-inkfill/95 p-3"><span className="block text-[10px] uppercase tracking-wide text-on-inkfill/55">{label}</span><strong className="mt-1 block text-xs leading-snug text-on-inkfill">{value}</strong></div>)}
-            </div>
           </div>
-          <div className="border-t lg:border-t-0 lg:border-l border-white/15 bg-white/[0.04] p-5 sm:p-7 flex flex-col justify-between gap-5">
-            <div>
-              <span className="text-[11px] uppercase tracking-[0.14em] text-on-inkfill/55">Mandate readiness</span>
-              <strong className="mt-2 block text-4xl font-mono tracking-tight">{progressPercent}%</strong>
-              <p className="mt-1 text-xs text-on-inkfill/65">{completedStepsCount} of {steps.length} policy sections have sufficient working inputs.</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCrmLeadOpen((current) => !current)}
-              aria-expanded={crmLeadOpen}
-              aria-controls="ips-relationship-crm"
-              className="flex items-center justify-between gap-3 rounded-lg border border-white/20 bg-white/10 px-3.5 py-3 text-left text-xs font-semibold text-on-inkfill hover:bg-white/15 transition-colors cursor-pointer"
-            >
-              <span className="flex items-center gap-2">
-                <UserRound size={15} className="text-accent" />
-                <span>Relationship CRM & Pipeline</span>
-              </span>
-              {crmLeadOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setCrmLeadOpen((current) => !current)}
+            aria-expanded={crmLeadOpen}
+            aria-controls="ips-relationship-crm"
+            className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-md border border-border bg-surface px-3 py-1.5 text-[13px] font-medium text-ink hover:border-border-strong transition-colors cursor-pointer"
+          >
+            <UserRound size={14} className="text-muted" />
+            {crmLeadOpen ? 'Hide relationship' : 'Relationship'}
+            {crmLeadOpen ? <ChevronUp size={14} className="text-muted" /> : <ChevronDown size={14} className="text-muted" />}
+          </button>
         </div>
+        <dl className="grid grid-cols-2 border-t border-border sm:grid-cols-5">
+          {[
+            ['Adviser', inputs.client.advisor || 'SoundThesis Capital'],
+            ['Net worth', formatCurrencyCompact(wealthResult.netWorth || activeClient?.financialSummary?.netWorth || 0)],
+            ['Risk budget', hasRiskAnswers ? `${riskProfile.label} · ${riskProfile.maxDrawdown}% max drawdown` : 'Not assessed'],
+            ['Stage', activeClient?.stage || 'Discovery'],
+          ].map(([label, value]) => (
+            <div key={label} className="border-b border-border px-5 py-3.5 sm:border-b-0 sm:border-r sm:px-6">
+              <dt className="text-[12px] text-muted">{label}</dt>
+              <dd className="mt-1 text-[13.5px] font-medium text-ink truncate">{value}</dd>
+            </div>
+          ))}
+          <div className="col-span-2 px-5 py-3.5 sm:col-span-1 sm:px-6">
+            <dt className="text-[12px] text-muted">Sections ready</dt>
+            <dd className="mt-1 flex items-center gap-2.5">
+              <span className="text-[13.5px] font-medium tabular-nums text-ink">{completedStepsCount} of {steps.length}</span>
+              <span className="h-1 flex-1 overflow-hidden rounded-full bg-sunken" aria-hidden="true">
+                <span className="block h-full rounded-full bg-accent" style={{ width: `${progressPercent}%` }} />
+              </span>
+            </dd>
+          </div>
+        </dl>
       </section>
 
       {/* Deepened Relationship CRM Drawer */}
       {crmLeadOpen && (
-        <section id="ips-relationship-crm" className="mb-6 rounded-2xl border border-border bg-surface p-5 sm:p-6 shadow-card space-y-5" aria-label="Relationship CRM lead panel">
+        <section id="ips-relationship-crm" className="mb-6 rounded-[10px] border border-border bg-surface p-5 sm:p-6 space-y-5" aria-label="Relationship CRM lead panel">
           {/* Header Row */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
             <div>
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-accent-soft text-accent flex items-center justify-center">
-                  <UserRound size={15} />
-                </div>
-                <h2 className="text-sm font-bold text-ink">Built-in Relationship CRM</h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-accent-soft text-accent-strong border border-accent/20">
-                  {activeClient?.tier || 'HNI'} Tier
+                <h2 className="text-[15px] font-semibold text-ink">Relationship</h2>
+                <span className="px-1.5 py-[3px] rounded-[5px] text-[11px] font-medium bg-sunken text-ink-soft">
+                  {activeClient?.tier || 'HNI'}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-muted">
-                Relationship lifecycle, scheduled reviews, and follow-up action items remain integrated directly into the governance mandate.
+              <p className="mt-1 text-[13px] text-muted">
+                Stage, next review and recent touchpoints for this household.
               </p>
             </div>
 
@@ -957,15 +955,15 @@ export function IPSWorkspacePage() {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-strong disabled:opacity-40 cursor-pointer shadow-xs transition-colors"
               >
                 <Plus size={13} />
-                <span>Log Touchpoint</span>
+                <span>Log touchpoint</span>
               </button>
             </div>
           </div>
 
           {/* Lifecycle Stage Pipeline Track */}
           <div className="space-y-1.5">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-muted block">
-              Relationship Lifecycle Pipeline
+            <span className="text-[12px] font-medium text-muted block">
+              Stage
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
               {CRM_STAGES.map((stg, i) => {
@@ -1004,19 +1002,19 @@ export function IPSWorkspacePage() {
               {/* Coordinates strip */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                 <div className="p-3 rounded-xl border border-border bg-raised/60">
-                  <span className="text-[10px] uppercase tracking-wide text-muted block">Next Review Date</span>
+                  <span className="text-[10px] text-muted block">Next review</span>
                   <strong className="text-ink font-mono text-xs mt-1 block">
                     {activeClient?.reviewDate || inputs.client.reviewDate || 'Not set'}
                   </strong>
                 </div>
                 <div className="p-3 rounded-xl border border-border bg-raised/60">
-                  <span className="text-[10px] uppercase tracking-wide text-muted block">Client Phone</span>
+                  <span className="text-[10px] text-muted block">Phone</span>
                   <span className="text-ink font-medium text-xs mt-1 block truncate">
                     {activeClient?.phone || inputs.client.phone || '—'}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl border border-border bg-raised/60 col-span-2 sm:col-span-1">
-                  <span className="text-[10px] uppercase tracking-wide text-muted block">PAN / KYC</span>
+                  <span className="text-[10px] text-muted block">PAN / KYC</span>
                   <span className="text-ink font-mono font-medium text-xs mt-1 block truncate">
                     {activeClient?.pan || 'Verified'}
                   </span>
@@ -1028,7 +1026,7 @@ export function IPSWorkspacePage() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <ListTodo size={14} className="text-accent" />
-                    <span className="text-xs font-bold text-ink">Action Items & Advisory Follow-ups</span>
+                    <span className="text-xs font-bold text-ink">Follow-ups</span>
                   </div>
                   <span className="text-[10px] font-mono text-muted">
                     {activeClient?.interactions?.filter((item) => item.nextAction && !item.actionCompleted).length || 0} pending
@@ -1089,7 +1087,7 @@ export function IPSWorkspacePage() {
                     disabled={!newQuickTaskTitle.trim()}
                     className="px-3 py-1.5 rounded-lg bg-raised hover:bg-sunken border border-border text-xs font-semibold text-ink disabled:opacity-40 cursor-pointer"
                   >
-                    Add Task
+                    Add task
                   </button>
                 </form>
               </div>
@@ -1098,7 +1096,7 @@ export function IPSWorkspacePage() {
             {/* Right Column: Recent Activity Feed (5 cols) */}
             <div className="lg:col-span-5 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Recent Touchpoints</span>
+                <span className="text-[10px] font-bold text-muted">Recent touchpoints</span>
                 <span className="text-[10px] font-mono text-muted">{activeClient?.interactions?.length || 0} total</span>
               </div>
 
@@ -1122,7 +1120,7 @@ export function IPSWorkspacePage() {
                   ))
                 ) : (
                   <p className="p-4 rounded-xl border border-dashed border-border text-xs text-muted">
-                    No interactions logged yet. Use the "Log Touchpoint" button to track meetings and calls.
+                    No interactions logged yet. Log a meeting or call to start the history.
                   </p>
                 )}
               </div>
@@ -1234,7 +1232,7 @@ export function IPSWorkspacePage() {
                         updateClient({ name: e.target.value });
                         updateActiveCRMClient({ name: e.target.value });
                       }}
-                      placeholder="e.g. Sample Household"
+                      placeholder="e.g. Mehta Household"
                       className="w-full px-3 py-2 rounded-lg border border-border bg-raised text-ink text-sm font-medium focus:border-accent focus:outline-none"
                     />
                   </label>
@@ -1274,7 +1272,7 @@ export function IPSWorkspacePage() {
                       value={activeClient?.pan || ''}
                       onChange={(e) => updateActiveCRMClient({ pan: e.target.value.toUpperCase() })}
                       placeholder="ABCDE1234F"
-                      className="w-full px-3 py-2 rounded-lg border border-border bg-raised text-ink text-xs font-mono uppercase focus:border-accent focus:outline-none"
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-raised text-ink text-xs font-mono focus:border-accent focus:outline-none"
                     />
                   </label>
 
@@ -1451,7 +1449,7 @@ export function IPSWorkspacePage() {
                     <span className="font-semibold text-ink flex items-center gap-1.5">
                       <TrendingUp size={13} className="text-accent" /> Modeled SWP (Systematic Withdrawal)
                     </span>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
                       Math.max(0, inputs.retirementAge - inputs.currentAge) <= 3
                         ? 'bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30'
                         : activeClient?.status === 'Prospect'
@@ -2210,7 +2208,7 @@ export function IPSWorkspacePage() {
                         {categories.map((category) => {
                           const sleeves = manualAllocationPolicy.sleeves?.filter((sleeve) => sleeve.assetClass === category) || [];
                           if (!sleeves.length) return null;
-                          return <div key={category} className="p-3 space-y-2"><div className="text-[10px] uppercase tracking-wide font-semibold text-accent">{categoryLabels[category]} · {allocation[category]}%</div>{sleeves.map((sleeve) => <div key={sleeve.id} className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5"><span className="text-xs font-medium text-ink">{sleeve.category}</span><span className="font-mono text-xs text-ink">{sleeve.target}%</span><span className="col-span-2 text-[10px] leading-relaxed text-muted">{sleeve.purpose || 'Policy category'}</span></div>)}</div>;
+                          return <div key={category} className="p-3 space-y-2"><div className="text-[10px] font-semibold text-accent">{categoryLabels[category]} · {allocation[category]}%</div>{sleeves.map((sleeve) => <div key={sleeve.id} className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5"><span className="text-xs font-medium text-ink">{sleeve.category}</span><span className="font-mono text-xs text-ink">{sleeve.target}%</span><span className="col-span-2 text-[10px] leading-relaxed text-muted">{sleeve.purpose || 'Policy category'}</span></div>)}</div>;
                         })}
                       </div>
                     </div>
@@ -2466,7 +2464,7 @@ export function IPSWorkspacePage() {
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-2">
                 <Sparkles size={17} className="text-accent" />
-                <h3 className="text-sm font-bold text-ink">New Client Relationship</h3>
+                <h3 className="text-sm font-bold text-ink">New household</h3>
               </div>
               <button
                 type="button"
@@ -2804,7 +2802,7 @@ export function IPSWorkspacePage() {
 
               {/* Live Preview Box */}
               <div className="space-y-1.5">
-                <span className="text-[11px] font-semibold text-muted block uppercase tracking-wide">
+                <span className="text-[11px] font-semibold text-muted block">
                   Executive Brief Live Preview
                 </span>
                 <div className="p-3 bg-sunken rounded-xl border border-border font-mono text-[11px] text-muted max-h-36 overflow-y-auto whitespace-pre-wrap leading-relaxed select-all">

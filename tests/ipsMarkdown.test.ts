@@ -1,10 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultState, generateIPSMarkdown } from '../src/lib/ipsMarkdown';
+import { generateIPSMarkdown, standardPolicyState } from '../src/lib/ipsMarkdown';
 
 describe('IPS allocation policy flow', () => {
   it('carries SAA sleeves, custom corridors and governance into the issued IPS', () => {
-    const state = defaultState();
+    const state = standardPolicyState();
     state.allocation = { equity: 60, debt: 30, gold: 5, realestate: 0, liquid: 5, other: 0 };
     state.currentAllocation = { equity: 57, debt: 31, gold: 5, realestate: 0, liquid: 7, other: 0 };
     state.policyName = 'Sharma Family Strategic Allocation';

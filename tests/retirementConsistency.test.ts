@@ -1,10 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { projectCorpusAtAges, runWealthEngine } from '../src/lib/wealthEngine';
+import { expectedSipReturn, projectCorpusAtAges, runWealthEngine, withReturnShift } from '../src/lib/wealthEngine';
 import { getDefaultAssumptions } from '../src/lib/assumptions';
 import { createEmptyPlan } from '../src/lib/scenarios';
 import { calculateSWP, calculateSustainableSWP, requiredRetirementCorpus } from '../src/lib/calculators';
-import type { MasterPlanInputs } from '../src/types';
+import type { Goal, MasterPlanInputs } from '../src/types';
 
 const assumptions = getDefaultAssumptions();
 
@@ -81,6 +81,23 @@ describe('retirement consistency', () => {
     assert.ok(Math.abs(back - corpus) / corpus < 1e-6);
   });
 
+  it('grows each SIP instalment for the rest of the year it is paid in', () => {
+    // ₹1 equity asset pins the equity return at 12%; the SIP is the only real money.
+    const inputs = retirementPlan({ assetValue: 1, assetReturn: 12, sip: 50_000 });
+    const at60 = corpusAt(inputs, 60);
+    const monthly = Math.pow(1.12, 1 / 12) - 1;
+    const months = 25 * 12;
+    // Start-of-month instalments compounding at an effective 12% a year.
+    const closedForm = 50_000 * ((Math.pow(1 + monthly, months) - 1) / monthly) * (1 + monthly);
+    assert.ok(Math.abs(at60 - closedForm) / closedForm < 0.001, `engine ${at60} vs closed form ${closedForm}`);
+  });
+
+  it('gives the same success rate on every run of the same plan', () => {
+    const a = runWealthEngine(retirementPlan(), assumptions).monteCarlo.successRate;
+    const b = runWealthEngine(retirementPlan(), assumptions).monteCarlo.successRate;
+    assert.equal(a, b);
+  });
+
   it('projects a larger corpus for a later retirement age', () => {
     const projected = projectCorpusAtAges(retirementPlan(), assumptions, [57, 60, 62, 65]);
     assert.ok(projected[57] < projected[60]);
@@ -88,4 +105,69 @@ describe('retirement consistency', () => {
     assert.ok(projected[62] < projected[65]);
     assert.ok(Math.abs(projected[60] - corpusAt(retirementPlan(), 60)) < 1);
   });
+
+  const goal = (yearsToGoal: number, targetAmount = 1_000_000): Goal => ({
+    id: `g-${yearsToGoal}`, name: `Goal in ${yearsToGoal}y`, targetAmount, yearsToGoal, priority: 'important', inflation: 0, recurring: false,
+  });
+  const run = (inputs: MasterPlanInputs) => runWealthEngine(inputs, assumptions, undefined, null, 'seed');
+
+  it('funds goals with fractional or zero horizons instead of failing every path', () => {
+    const base = run(retirementPlan()).monteCarlo.successRate;
+    assert.ok(base > 0, 'base plan has some chance of success');
+    for (const years of [0, 2.5, 7.4]) {
+      const result = run({ ...retirementPlan(), goals: [goal(years, 10_000)] });
+      assert.ok(result.monteCarlo.successRate > 0, `goal at ${years}y should not zero the plan`);
+      assert.ok(result.goalResults[0].successRate > 0.9, `small goal at ${years}y is funded (${result.goalResults[0].successRate})`);
+    }
+  });
+
+  it('flags a goal dated after life expectancy without zeroing the plan', () => {
+    const base = run(retirementPlan()).monteCarlo.successRate;
+    const result = run({ ...retirementPlan(), goals: [goal(80)] });
+    assert.equal(result.goalResults[0].beyondHorizon, true);
+    assert.equal(result.goalResults[0].successRate, 0);
+    assert.equal(result.monteCarlo.successRate, base);
+  });
+
+  it('judges each goal on whether it was paid, not on what was left after paying it', () => {
+    // ₹50L growing at 12% for 5 years comfortably covers a ₹60L goal, but
+    // leaves less than ₹60L behind once it is paid.
+    const inputs = { ...retirementPlan({ sip: 0 }), goals: [goal(5, 6_000_000)] };
+    const result = run(inputs);
+    assert.ok(result.goalResults[0].successRate > 0.5, `success ${result.goalResults[0].successRate}`);
+  });
+
+  it('pays post-retirement goals from the drawdown corpus without selling kept assets', () => {
+    const plan = retirementPlan();
+    const withHouse: MasterPlanInputs = {
+      ...plan,
+      assets: [...plan.assets, { id: 'home', name: 'Home', category: 'realestate', value: 10_000_000, returnRate: 7, currency: 'INR', liquidateAtRetirement: false }],
+    };
+    const houseAt = (inputs: MasterPlanInputs, age: number) =>
+      run(inputs).snapshots.find((s) => s.age === age)!.values.realestate;
+    // Goal at age 65 (30 years from 35), well after retirement at 60.
+    const withGoal = { ...withHouse, goals: [goal(30, 2_000_000)] };
+    assert.ok(Math.abs(houseAt(withHouse, 66) - houseAt(withGoal, 66)) < 1, 'kept home is untouched by the goal');
+    assert.ok(run(withGoal).snapshots.find((s) => s.age === 66)!.total < run(withHouse).snapshots.find((s) => s.age === 66)!.total);
+  });
+
+  it('reports the SIP return the engine actually applies', () => {
+    // Holdings in equity set the equity return the SIP earns.
+    assert.ok(Math.abs(expectedSipReturn(retirementPlan({ assetReturn: 11 }), assumptions) - 11) < 1e-9);
+    // With no equity holdings, the SIP earns the market assumption.
+    const noAssets = { ...retirementPlan(), assets: [] };
+    assert.ok(Math.abs(expectedSipReturn(noAssets, assumptions) - assumptions.categories.equity.mean * 100) < 1e-9);
+  });
+
+  it('scenario return shifts move the projection', () => {
+    const inputs = retirementPlan();
+    const at60 = (shift: number) => {
+      const shifted = withReturnShift(inputs, assumptions, { equity: shift, postRetirement: shift });
+      return runWealthEngine(shifted.inputs, shifted.assumptions, undefined, null, 'seed').snapshots.find((s) => s.age === 60)!.total;
+    };
+    assert.ok(at60(-2) < at60(0));
+    assert.ok(at60(0) < at60(2));
+    assert.ok(Math.abs(expectedSipReturn(withReturnShift(inputs, assumptions, { equity: 2 }).inputs, assumptions) - 14) < 1e-9);
+  });
 });
+

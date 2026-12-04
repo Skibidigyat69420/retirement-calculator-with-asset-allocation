@@ -56,22 +56,22 @@ export const useChartMotion = (): number =>
  * strongest token and the rest stay muted and warm.
  */
 export const CATEGORY_TOKEN_COLORS: Record<string, string> = {
-  Equity: 'var(--color-accent)',
-  Debt: 'var(--color-info)',
-  Commodities: 'var(--color-brass)',
-  'Real Estate': 'var(--color-warning)',
-  Liquid: 'var(--color-positive)',
-  Other: 'var(--color-border-strong)',
+  Equity: 'var(--color-asset-equity)',
+  Debt: 'var(--color-asset-debt)',
+  Commodities: 'var(--color-asset-gold)',
+  'Real Estate': 'var(--color-asset-realestate)',
+  Liquid: 'var(--color-asset-liquid)',
+  Other: 'var(--color-asset-other)',
 };
 
 /** Fallback token palette for unnamed donut slices (stable, editorial, no rainbow). */
 export const TOKEN_FALLBACK_PALETTE = [
-  'var(--color-accent)',
-  'var(--color-info)',
-  'var(--color-brass)',
-  'var(--color-positive)',
-  'var(--color-warning)',
-  'var(--color-border-strong)',
+  'var(--color-asset-equity)',
+  'var(--color-asset-debt)',
+  'var(--color-asset-gold)',
+  'var(--color-asset-realestate)',
+  'var(--color-asset-liquid)',
+  'var(--color-asset-other)',
   'var(--color-muted)',
 ];
 

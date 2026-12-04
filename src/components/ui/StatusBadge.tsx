@@ -43,22 +43,22 @@ interface StatusConfig {
 }
 
 const config: Record<Status, StatusConfig> = {
-  'on-track': { label: 'On track', icon: CheckCircle2, className: 'bg-positive-soft text-positive border-positive/25' },
-  'needs-review': { label: 'Needs review', icon: AlertTriangle, className: 'bg-warning-soft text-warning border-warning/25' },
-  'at-risk': { label: 'At risk', icon: AlertTriangle, className: 'bg-negative-soft text-negative border-negative/25' },
-  incomplete: { label: 'Incomplete', icon: CircleDashed, className: 'bg-sunken text-muted border-border' },
-  stale: { label: 'Stale', icon: Clock, className: 'bg-sunken text-faint border-border' },
-  saved: { label: 'Saved', icon: Save, className: 'bg-positive-soft text-positive border-positive/25' },
-  saving: { label: 'Saving…', icon: Loader2, className: 'bg-info-soft text-info border-info/25' },
-  error: { label: 'Error', icon: AlertCircle, className: 'bg-negative-soft text-negative border-negative/25' },
-  draft: { label: 'Draft', icon: FileEdit, className: 'bg-sunken text-ink-soft border-border' },
-  review: { label: 'In review', icon: Eye, className: 'bg-info-soft text-info border-info/25' },
-  approved: { label: 'Approved', icon: Check, className: 'bg-positive-soft text-positive border-positive/25' },
-  archived: { label: 'Archived', icon: Archive, className: 'bg-sunken text-faint border-border' },
-  'not-started': { label: 'Not started', icon: Circle, className: 'bg-sunken text-muted border-border' },
-  'in-progress': { label: 'In progress', icon: Play, className: 'bg-info-soft text-info border-info/25' },
-  'ready-for-review': { label: 'Ready for review', icon: ClipboardCheck, className: 'bg-brass-soft text-brass-strong border-brass/25' },
-  active: { label: 'Active', icon: Activity, className: 'bg-accent-soft text-accent-strong border-accent/25' },
+  'on-track': { label: 'On track', icon: CheckCircle2, className: 'bg-positive-soft text-positive' },
+  'needs-review': { label: 'Needs review', icon: AlertTriangle, className: 'bg-warning-soft text-warning' },
+  'at-risk': { label: 'At risk', icon: AlertTriangle, className: 'bg-negative-soft text-negative' },
+  incomplete: { label: 'Incomplete', icon: CircleDashed, className: 'bg-sunken text-muted' },
+  stale: { label: 'Stale', icon: Clock, className: 'bg-sunken text-faint' },
+  saved: { label: 'Saved', icon: Save, className: 'bg-positive-soft text-positive' },
+  saving: { label: 'Saving…', icon: Loader2, className: 'bg-info-soft text-info' },
+  error: { label: 'Error', icon: AlertCircle, className: 'bg-negative-soft text-negative' },
+  draft: { label: 'Draft', icon: FileEdit, className: 'bg-sunken text-ink-soft' },
+  review: { label: 'In review', icon: Eye, className: 'bg-info-soft text-info' },
+  approved: { label: 'Approved', icon: Check, className: 'bg-positive-soft text-positive' },
+  archived: { label: 'Archived', icon: Archive, className: 'bg-sunken text-faint' },
+  'not-started': { label: 'Not started', icon: Circle, className: 'bg-sunken text-muted' },
+  'in-progress': { label: 'In progress', icon: Play, className: 'bg-info-soft text-info' },
+  'ready-for-review': { label: 'Ready for review', icon: ClipboardCheck, className: 'bg-brass-soft text-brass-strong' },
+  active: { label: 'Active', icon: Activity, className: 'bg-accent-soft text-accent-strong' },
 };
 
 export interface StatusBadgeProps {
@@ -72,12 +72,14 @@ export const StatusBadge = ({ status, className }: StatusBadgeProps) => {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs font-medium leading-none',
+        'inline-flex items-center gap-1.5 px-1.5 py-[3px] rounded-[5px] border-transparent border text-xs font-medium leading-none whitespace-nowrap',
         toneClass,
         className,
       )}
     >
-      <Icon size={11} strokeWidth={1.8} aria-hidden="true" className={status === 'saving' ? 'animate-spin' : undefined} />
+      {status === 'saving'
+        ? <Icon size={11} strokeWidth={1.8} aria-hidden="true" className="animate-spin" />
+        : <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-80" />}
       {label}
     </span>
   );

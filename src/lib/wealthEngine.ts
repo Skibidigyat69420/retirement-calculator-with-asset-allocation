@@ -1,6 +1,9 @@
 import type { AssetCategory, MasterPlanInputs, Goal, GoalPriority, Asset, RiskProfile, AssumptionSet } from '../types/index.js';
 import { createSeededRandom } from './random.js';
 
+/** Seed used when a caller does not supply one; see runWealthEngine. */
+export const DEFAULT_SIMULATION_SEED = 'soundthesis-wealth-engine-v1';
+
 export interface CurrencyExposure {
   currency: string;
   amount: number;
@@ -23,6 +26,8 @@ export interface GoalResult {
   probabilityDistribution: { binStart: number; binEnd: number; count: number; probability: number }[];
   shortfallProbability: number;
   expectedShortfall: number;
+  /** The goal falls after the plan's life-expectancy horizon, so the plan cannot fund it. */
+  beyondHorizon?: boolean;
 }
 
 export interface CashFlowEvent {
@@ -367,6 +372,26 @@ function buildStpWeights(stp: MasterPlanInputs['stp']): { equity: number; debt: 
     : { equity: 0.5, debt: 0.5 };
 }
 
+/**
+ * Simulation year a goal is paid in: the nearest whole year, at least year 1
+ * (a goal due "now" is paid at the end of the first year). Matches the
+ * horizon rule in goalMonteCarlo so every screen agrees on when a goal lands.
+ */
+export function goalHorizonYear(goal: Pick<Goal, 'yearsToGoal'>): number {
+  const years = Number(goal.yearsToGoal);
+  return Number.isFinite(years) ? Math.max(1, Math.round(years)) : 1;
+}
+
+/** Expected return per category: the plan's own holdings when it has any in that class, else the market assumption. */
+function categoryMeans(assets: MasterPlanInputs['assets'], means: number[]): number[] {
+  return CATEGORIES.map((c, i) => {
+    const catAssets = assets.filter((a) => a.category === c);
+    const catTotal = catAssets.reduce((sum, a) => sum + a.value, 0);
+    if (catTotal <= 0) return means[i];
+    return catAssets.reduce((sum, a) => sum + (a.value * a.returnRate) / 100, 0) / catTotal;
+  });
+}
+
 interface SimulationState {
   values: Record<AssetCategory, number>;
   retained: Record<AssetCategory, number>;
@@ -377,6 +402,8 @@ interface SimulationState {
   totalGoalsFunded: number;
   totalTaxes: number;
   goalSuccess: boolean[];
+  /** Capital available to each goal in the year it fell due, before paying it. */
+  goalAvailable: number[];
   cashFlows: CashFlowEvent[];
   yearlyValues: number[];
   yearlyCategoryValues: Record<AssetCategory, number>[];
@@ -408,6 +435,7 @@ function simulateOnePath(
     totalGoalsFunded: 0,
     totalTaxes: 0,
     goalSuccess: new Array(goals.length).fill(false),
+    goalAvailable: new Array(goals.length).fill(0),
     cashFlows: [],
     yearlyValues: [],
     yearlyCategoryValues: [],
@@ -424,24 +452,43 @@ function simulateOnePath(
   const sipWeights = buildSipWeights(sip);
   const stpWeights = buildStpWeights(stp);
 
-  const customMeans = CATEGORIES.map((c, i) => {
-    const catAssets = assets.filter((a) => a.category === c);
-    const catTotal = catAssets.reduce((sum, a) => sum + a.value, 0);
-    if (catTotal <= 0) return means[i];
-    return catAssets.reduce((sum, a) => sum + (a.value * a.returnRate) / 100, 0) / catTotal;
-  });
+  const customMeans = categoryMeans(assets, means);
 
   // Maturity year is primary (goals are funded when they mature); priority
   // breaks same-year ties so essential goals are funded first when capital
   // is constrained.
   const PRIORITY_RANK: Record<GoalPriority, number> = { essential: 0, important: 1, aspirational: 2 };
   const sortedGoals = goals
-    .map((g, idx) => ({ goal: g, idx, futureValue: g.targetAmount * Math.pow(1 + g.inflation / 100, g.yearsToGoal) }))
+    .map((g, idx) => ({ goal: g, idx, year: goalHorizonYear(g), futureValue: g.targetAmount * Math.pow(1 + g.inflation / 100, g.yearsToGoal) }))
     .sort((a, b) => {
       const rankA = a.goal.priorityRank ?? PRIORITY_RANK[a.goal.priority];
       const rankB = b.goal.priorityRank ?? PRIORITY_RANK[b.goal.priority];
-      return a.goal.yearsToGoal - b.goal.yearsToGoal || rankA - rankB;
+      return a.year - b.year || rankA - rankB;
     });
+  // Goals are paid only from capital that is not kept at retirement. Before
+  // retirement the kept slice still sits inside `values`; afterwards it has
+  // been carved out into `retained`, so `values` is all spendable.
+  const fundGoals = (y: number, keptInsideValues: boolean) => {
+    sortedGoals.forEach(({ goal, idx, year, futureValue }) => {
+      if (year !== y) return;
+      const free = CATEGORIES.map((c) => Math.max(0, state.values[c] - (keptInsideValues ? state.retained[c] : 0)));
+      const available = free.reduce((a, b) => a + b, 0);
+      state.goalAvailable[idx] = available;
+      if (available > 0 && available >= futureValue) {
+        const ratio = futureValue / available;
+        CATEGORIES.forEach((c, i) => (state.values[c] -= free[i] * ratio));
+        state.totalGoalsFunded += futureValue;
+        state.goalSuccess[idx] = true;
+        state.cashFlows.push({ year: y, age: currentAge + y, type: 'goal', amount: futureValue, description: `Goal: ${goal.name}` });
+      } else if (futureValue <= 0) {
+        state.goalSuccess[idx] = true;
+      } else {
+        CATEGORIES.forEach((c, i) => (state.values[c] -= free[i]));
+        state.totalGoalsFunded += available;
+        state.cashFlows.push({ year: y, age: currentAge + y, type: 'goal', amount: available, description: `Goal shortfall: ${goal.name}` });
+      }
+    });
+  };
 
   for (let y = 1; y <= accYears + distYears; y++) {
     const phase: 'accumulation' | 'distribution' = y <= accYears ? 'accumulation' : 'distribution';
@@ -491,18 +538,26 @@ function simulateOnePath(
     // return (keeping each class's random shock); retained assets keep their
     // own asset-class returns. Unset (0) falls back to asset-class means.
     const corpusMeanOverride = phase === 'distribution' && postRetirementReturn > 0 ? postRetirementReturn : null;
+    // This year's total growth factor per class (return and FX), floored at
+    // zero so a catastrophic draw cannot produce a negative balance.
+    const yearGrowth = CATEGORIES.map((_, i) =>
+      Math.max(0, (1 + returns[i] - means[i] + customMeans[i]) * (1 + fxReturns[i])),
+    );
     CATEGORIES.forEach((c, i) => {
       const mean = customMeans[i];
       const shock = returns[i] - means[i];
       state.values[c] = state.values[c] * (1 + shock + (corpusMeanOverride ?? mean)) * (1 + fxReturns[i]);
       state.retained[c] = state.retained[c] * (1 + shock + mean) * (1 + fxReturns[i]);
     });
+    // Money paid in at the start of month m stays invested for the remaining
+    // (12 − m) months of the year at this year's return.
+    const partYearGrowth = (i: number, m: number) => Math.pow(yearGrowth[i], (12 - m) / 12);
 
     if (phase === 'accumulation') {
       let annualSip = 0;
       for (let m = 0; m < 12; m++) {
         CATEGORIES.forEach((c, i) => {
-          state.values[c] += state.monthlySip * sipWeights[i];
+          state.values[c] += state.monthlySip * sipWeights[i] * partYearGrowth(i, m);
         });
         annualSip += state.monthlySip;
       }
@@ -515,8 +570,8 @@ function simulateOnePath(
         for (let m = 0; m < 12; m++) {
           state.stpLiquid = state.stpLiquid * (1 + stp.liquidReturn / 100 / 12);
           const transfer = Math.min(state.stpLiquid, stp.monthlyTransfer);
-          state.values.equity += transfer * stpWeights.equity;
-          state.values.debt += transfer * stpWeights.debt;
+          state.values.equity += transfer * stpWeights.equity * partYearGrowth(CATEGORIES.indexOf('equity'), m);
+          state.values.debt += transfer * stpWeights.debt * partYearGrowth(CATEGORIES.indexOf('debt'), m);
           state.stpLiquid -= transfer;
           annualStp += transfer;
         }
@@ -524,52 +579,16 @@ function simulateOnePath(
         state.cashFlows.push({ year: y, age: currentAge + y, type: 'stp', amount: annualStp, description: 'STP deployment' });
       }
 
-      sortedGoals.forEach(({ goal, idx, futureValue }) => {
-        if (goal.yearsToGoal === y) {
-          const total = Object.values(state.values).reduce((a, b) => a + b, 0);
-          if (total >= futureValue) {
-            const ratio = total > 0 ? futureValue / total : 0;
-            CATEGORIES.forEach((c) => (state.values[c] *= 1 - ratio));
-            CATEGORIES.forEach((c) => (state.retained[c] *= 1 - ratio));
-            state.totalGoalsFunded += futureValue;
-            state.goalSuccess[idx] = true;
-            state.cashFlows.push({ year: y, age: currentAge + y, type: 'goal', amount: futureValue, description: `Goal: ${goal.name}` });
-          } else {
-            // Use all available non-retained capital for the goal. Retained
-            // assets are a subset of `values` until retirement; leave that
-            // slice in place so it keeps growing for later goals/SWP.
-            const retainedTotal = Object.values(state.retained).reduce((a, b) => a + b, 0);
-            const available = Math.max(0, total - retainedTotal);
-            CATEGORIES.forEach((c) => (state.values[c] = Math.min(state.values[c], state.retained[c])));
-            state.totalGoalsFunded += available;
-            state.cashFlows.push({ year: y, age: currentAge + y, type: 'goal', amount: available, description: `Goal shortfall: ${goal.name}` });
-          }
-        }
-      });
+      fundGoals(y, true);
 
       const tax = currentIncome * calculateTax(currentIncome).effectiveRate;
       state.totalTaxes += tax;
       state.cashFlows.push({ year: y, age: currentAge + y, type: 'tax', amount: tax, description: 'Estimated income tax' });
       currentIncome *= (1 + infl);
     } else {
-      // Fund goals maturing during retirement (distribution phase)
-      sortedGoals.forEach(({ goal, idx, futureValue }) => {
-        if (goal.yearsToGoal === y) {
-          const available = Object.values(state.values).reduce((a, b) => a + b, 0);
-          if (available >= futureValue) {
-            const ratio = available > 0 ? futureValue / available : 0;
-            CATEGORIES.forEach((c) => (state.values[c] *= 1 - ratio));
-            CATEGORIES.forEach((c) => (state.retained[c] *= 1 - ratio));
-            state.totalGoalsFunded += futureValue;
-            state.goalSuccess[idx] = true;
-            state.cashFlows.push({ year: y, age: currentAge + y, type: 'goal', amount: futureValue, description: `Goal: ${goal.name}` });
-          } else {
-            CATEGORIES.forEach((c) => (state.values[c] = 0));
-            state.totalGoalsFunded += available;
-            state.cashFlows.push({ year: y, age: currentAge + y, type: 'goal', amount: available, description: `Goal shortfall: ${goal.name}` });
-          }
-        }
-      });
+      // Goals maturing during retirement are paid from the SWP corpus only;
+      // assets kept at retirement are not sold for them.
+      fundGoals(y, false);
     }
 
     // Until retirement, retained assets are already inside `values` (they are
@@ -636,6 +655,7 @@ function buildSnapshots(inputs: MasterPlanInputs, assumptions: AssumptionSet): {
 
 function buildGoalDistribution(
   goal: Goal,
+  goalIndex: number,
   inputs: MasterPlanInputs,
   assumptions: AssumptionSet,
   simulations: number,
@@ -646,14 +666,20 @@ function buildGoalDistribution(
   const L = choleskyL(cov);
   const means = CATEGORIES.map((c) => assumptions.categories[c].mean);
   const fxStats = buildCategoryFXStats(inputs.assets, assumptions.fx);
+  const horizonYear = goalHorizonYear(goal);
+  const planYears = Math.max(0, inputs.lifeExpectancy - inputs.currentAge);
+  const beyondHorizon = horizonYear > planYears;
+  // Capital available to the goal when it fell due, before it was paid, and
+  // whether that path actually funded it (after any earlier goals).
   const outcomes: number[] = [];
+  let successCount = 0;
 
   for (let s = 0; s < simulations; s++) {
     const state = simulateOnePath(inputs, L, means, fxStats, false, randomSource);
-    outcomes.push(state.yearlyValues[goal.yearsToGoal - 1] || 0);
+    outcomes.push(state.goalAvailable[goalIndex] || 0);
+    if (state.goalSuccess[goalIndex]) successCount++;
   }
 
-  const successCount = outcomes.filter((o) => o >= futureValue).length;
   const successRate = successCount / simulations;
 
   const sorted = [...outcomes].sort((a, b) => a - b);
@@ -675,9 +701,9 @@ function buildGoalDistribution(
   const sipWeights = buildSipWeights(inputs.sip);
   const portfolioMean = sipWeights.reduce((sum, w, i) => sum + w * means[i], 0);
   const r = portfolioMean / 12;
-  const n = goal.yearsToGoal * 12;
+  const n = horizonYear * 12;
   const requiredSIP = r === 0 ? futureValue / n : (futureValue * r) / (Math.pow(1 + r, n) - 1);
-  const pvNeeded = futureValue / Math.pow(1 + portfolioMean, goal.yearsToGoal);
+  const pvNeeded = futureValue / Math.pow(1 + portfolioMean, horizonYear);
 
   return {
     goal: { ...goal, futureValue },
@@ -688,6 +714,7 @@ function buildGoalDistribution(
     probabilityDistribution: distribution,
     shortfallProbability: round2(1 - successRate),
     expectedShortfall: round2(expectedShortfall),
+    ...(beyondHorizon ? { beyondHorizon: true } : {}),
   };
 }
 
@@ -715,7 +742,11 @@ function buildMonteCarlo(
     });
   }
 
-  const successful = outcomes.filter((o) => o.sustainable && o.goalSuccess.every(Boolean));
+  // A goal dated after life expectancy can never be paid inside the plan; it
+  // is flagged on its own goal result instead of failing every path.
+  const planYears = Math.max(0, lifeExpectancy - currentAge);
+  const inHorizon = inputs.goals.map((g) => goalHorizonYear(g) <= planYears);
+  const successful = outcomes.filter((o) => o.sustainable && o.goalSuccess.every((ok, i) => ok || !inHorizon[i]));
   const terminalValues = outcomes.map((o) => o.terminalValue).sort((a, b) => a - b);
   const depletionAges = outcomes.map((o) => o.depletionAge).filter((a): a is number => a !== null).sort((a, b) => a - b);
 
@@ -801,6 +832,49 @@ function convertInputsToInr(inputs: MasterPlanInputs, assumptions: AssumptionSet
 }
 
 /**
+ * Expected annual return (percent) the engine applies to new SIP money. Each
+ * SIP leg earns its asset class's expected return: the plan's own holdings in
+ * that class when it has any, else the market assumption.
+ */
+export function expectedSipReturn(inputs: MasterPlanInputs, assumptions: AssumptionSet): number {
+  const converted = convertInputsToInr(inputs, assumptions);
+  const means = CATEGORIES.map((c) => assumptions.categories[c].mean);
+  const catMeans = categoryMeans(converted.assets, means);
+  const weights = buildSipWeights(converted.sip);
+  return weights.reduce((sum, w, i) => sum + w * catMeans[i], 0) * 100;
+}
+
+/**
+ * The same plan with expected returns moved by `shifts` percentage points
+ * per asset class: both the market assumption and the plan's own holdings in
+ * that class, so the engine's returns really move. `postRetirement` moves the
+ * adviser's drawdown return when one is set.
+ */
+export function withReturnShift(
+  inputs: MasterPlanInputs,
+  assumptions: AssumptionSet,
+  shifts: Partial<Record<AssetCategory, number>> & { postRetirement?: number },
+): { inputs: MasterPlanInputs; assumptions: AssumptionSet } {
+  const shiftOf = (c: AssetCategory) => shifts[c] ?? 0;
+  const categories = { ...assumptions.categories };
+  CATEGORIES.forEach((c) => {
+    categories[c] = { ...categories[c], mean: categories[c].mean + shiftOf(c) / 100 };
+  });
+  const post = inputs.swp.postRetirementReturn;
+  return {
+    assumptions: { ...assumptions, categories },
+    inputs: {
+      ...inputs,
+      assets: inputs.assets.map((a) => ({ ...a, returnRate: a.returnRate + shiftOf(a.category) })),
+      swp: {
+        ...inputs.swp,
+        postRetirementReturn: post > 0 ? Math.max(0, post + (shifts.postRetirement ?? 0)) : post,
+      },
+    },
+  };
+}
+
+/**
  * Deterministic (mean-return) corpus the plan would reach at each of `ages`
  * if the client kept saving until that age. Used to compare alternative
  * retirement ages fairly: the base plan's snapshots after its own retirement
@@ -830,8 +904,15 @@ export function runWealthEngine(
   targetOverrides?: Record<AssetCategory, number> | null,
   seed?: string | number | null,
 ): WealthEngineResult {
-  const seededRandom = createSeededRandom(seed);
-  const randomSource = seededRandom ? seededRandom.random : Math.random;
+  // Always seeded: the same inputs give the same probability on every
+  // render, and every scenario is judged on the same simulated market paths
+  // (common random numbers), so a change in success rate reflects the input
+  // change rather than sampling noise.
+  // Separate fixed streams for the plan and for goal simulations, so adding
+  // or editing a goal does not change the plan's simulated market paths.
+  const baseSeed = String(seed ?? DEFAULT_SIMULATION_SEED);
+  const streamFor = (label: string) => createSeededRandom(`${baseSeed}:${label}`)?.random ?? Math.random;
+  const randomSource = streamFor('plan');
   const convertedInputs = convertInputsToInr(inputs, assumptions);
 
   const { lifeExpectancy, assets, sip, stp, goals, annualIncome, monthlyExpenditure } = convertedInputs;
@@ -901,8 +982,9 @@ export function runWealthEngine(
 
   // Calibrate simulation count for instant interactive responsiveness (500 iterations converge within 0.5% margin of error)
   const simCount = Math.min(riskProfile?.profile?.monteCarloSimulations || 500, 500);
-  const goalResults = goals.map((g) =>
-    buildGoalDistribution(g, convertedInputs, assumptions, Math.min(100, Math.floor(simCount / 5)), randomSource),
+  const goalResults = goals.map((g, i) =>
+    // Every goal is judged on the same goal-stream paths.
+    buildGoalDistribution(g, i, convertedInputs, assumptions, Math.min(100, Math.floor(simCount / 5)), streamFor('goals')),
   );
 
   const essentialGoals = goalResults.filter((g) => g.goal.priority === 'essential');

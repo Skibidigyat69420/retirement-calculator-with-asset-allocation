@@ -415,7 +415,7 @@ export const ResultsStep = ({
           {/* Linear Next Chapter Handoff */}
           <section className="rounded-xl border border-border bg-surface p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent">
+              <div className="flex items-center gap-2 text-xs font-semibold text-accent">
                 <Layers3 size={15} />
                 <span>Next Chapter · Policy</span>
               </div>

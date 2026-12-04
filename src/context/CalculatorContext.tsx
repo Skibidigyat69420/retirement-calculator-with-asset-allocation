@@ -15,10 +15,10 @@ import type {
   ManualAllocationPolicy,
 } from '../types';
 import { defaultClientInputs } from '../lib/scenarios';
-import { getPersona } from '../lib/personas';
 import { canAddHouseholdMember, MAX_HOUSEHOLD_MEMBERS } from '../lib/householdEngine';
 import {
   loadAssumptions,
+  saveAssumptions,
   buildAssumptionsFromMarketData,
   getAssumptionsForMode,
   getAssumptionSourceLabel,
@@ -38,11 +38,11 @@ import {
   createFinancialResource,
   createPlan,
   createPlanVersion,
-  getClient,
-  getClientProfile,
   getClientRiskProfile,
-  getPlan,
-  listPlans as listBackendPlans,
+  loadClientWorkspace,
+  peekClientWorkspace,
+  forgetClientWorkspace,
+  type ClientWorkspace,
   patchClient,
   patchFinancialResource,
   saveClientRiskProfile,
@@ -79,6 +79,8 @@ interface CalculatorContextType {
   assumptions: AssumptionSet;
   /** The assumption set the wealth engine is currently running on (mode applied). */
   planningAssumptions: AssumptionSet;
+  /** Where edits to the current plan are persisted. */
+  planStorage: 'cloud' | 'local' | 'unlinked';
   setAssumptions: React.Dispatch<React.SetStateAction<AssumptionSet>>;
   riskAnswers: RiskAnswers;
   setRiskAnswers: React.Dispatch<React.SetStateAction<RiskAnswers>>;
@@ -94,9 +96,6 @@ interface CalculatorContextType {
   manualAllocationPolicy: ManualAllocationPolicy | null;
   setManualAllocationPolicy: React.Dispatch<React.SetStateAction<ManualAllocationPolicy | null>>;
   resetToDefaults: () => void;
-  loadPersona: (id: string) => void;
-  loadDemoWorkspace: () => void;
-  loadSampleWorkspace: () => void;
   setAssetOwnership: (assetId: string, ownerMemberIds: string[]) => void;
   addFamilyMember: (member?: Partial<FamilyMember>) => void;
   removeFamilyMember: (id: string) => void;
@@ -351,6 +350,97 @@ function mapServerGoal(row: Record<string, unknown>): Goal {
   };
 }
 
+type CashflowType = 'income' | 'expense' | 'sip' | 'swp';
+
+/**
+ * A household opened in the workspace: the planning state on screen plus the
+ * server ids it saves to. Built from the API, and remembered per household so
+ * switching back to one is instant.
+ */
+interface WorkspaceView {
+  /** Identity of the server data this view was built from. */
+  serverKey: string;
+  planId: string | null;
+  cashflowIds: Partial<Record<CashflowType, string>>;
+  sharedRisk: Pick<ClientRiskProfileRecord, 'version' | 'workflowStatus'> | null;
+  syncedRiskKey: string | null;
+  inputs: MasterPlanInputs;
+  riskAnswers: RiskAnswers;
+  riskAnswerDetails: ClientRiskProfileRecord['answerDetails'];
+  manualTargets: Record<AssetCategory, number> | null;
+  manualAllocationPolicy: ManualAllocationPolicy | null;
+}
+
+function buildWorkspaceView(workspace: ClientWorkspace): WorkspaceView {
+  const { client, profile, plan, riskProfile } = workspace;
+  const rawSnapshot = (plan?.currentVersion?.inputSnapshot || {}) as Record<string, any>;
+  const snapshot = (rawSnapshot.inputs && typeof rawSnapshot.inputs === 'object'
+    ? { ...rawSnapshot.inputs, ...rawSnapshot }
+    : rawSnapshot) as Partial<MasterPlanInputs> & {
+    riskAnswers?: RiskAnswers;
+    manualTargets?: Record<AssetCategory, number> | null;
+    manualAllocationPolicy?: ManualAllocationPolicy | null;
+  };
+  const incomeRule = profile.cashflows.find((row) => row.type === 'income');
+  const expenseRule = profile.cashflows.find((row) => row.type === 'expense');
+  const sipRule = profile.cashflows.find((row) => row.type === 'sip');
+  const cashflowIds: Partial<Record<CashflowType, string>> = {};
+  for (const type of ['income', 'expense', 'sip', 'swp'] as const) {
+    const rule = profile.cashflows.find((row) => row.type === type);
+    if (rule?.id) cashflowIds[type] = String(rule.id);
+  }
+
+  const assets = profile.assets.length > 0
+    ? profile.assets.map(mapServerAsset)
+    : Array.isArray(snapshot.assets) ? snapshot.assets : [];
+  const liabilities = profile.liabilities.length > 0
+    ? profile.liabilities.map(mapServerLiability)
+    : Array.isArray(snapshot.liabilities) ? snapshot.liabilities : [];
+  const goals = profile.goals.length > 0
+    ? profile.goals.map(mapServerGoal)
+    : Array.isArray(snapshot.goals) ? snapshot.goals : [];
+
+  const inputs = normalizePlan({
+    ...snapshot,
+    client: {
+      ...defaultClientInputs().client,
+      ...(snapshot.client || {}),
+      name: client.preferredName || [client.firstName, client.lastName].filter(Boolean).join(' ') || '',
+      email: client.email || '', phone: client.phone || '', notes: client.notes || '',
+    },
+    annualIncome: incomeRule ? numberValue(incomeRule.annualAmount) : snapshot.annualIncome,
+    monthlyLivingExpenses: expenseRule ? numberValue(expenseRule.monthlyAmount) : snapshot.monthlyLivingExpenses,
+    assets,
+    liabilities,
+    goals,
+    sip: { ...defaultClientInputs().sip, ...(snapshot.sip || {}), amount: sipRule ? numberValue(sipRule.monthlyAmount) : numberValue(snapshot.sip?.amount) },
+  });
+
+  // The plan uses its own saved answers. The shared Risk Profiler record only
+  // replaces them once an adviser has applied it, so a client submission never
+  // changes the plan before it is reviewed. A legacy plan snapshot is promoted
+  // once when no shared profile exists, preserving existing adviser work.
+  const shared = 'answers' in riskProfile ? riskProfile : null;
+  const planRiskAnswers = (snapshot.riskAnswers ?? {}) as RiskAnswers;
+  const planHasRiskAnswers = Object.keys(planRiskAnswers).length > 0;
+  const useShared = shared !== null && (shared.workflowStatus === 'applied' || (!planHasRiskAnswers && shared.workflowStatus === 'reviewed'));
+  const riskAnswers = useShared ? shared.answers as RiskAnswers : planRiskAnswers;
+  const riskAnswerDetails = useShared ? shared.answerDetails : {};
+
+  return {
+    serverKey: JSON.stringify(workspace),
+    planId: plan?.id ?? null,
+    cashflowIds,
+    sharedRisk: shared ? { version: shared.version, workflowStatus: shared.workflowStatus } : null,
+    syncedRiskKey: shared || !planHasRiskAnswers ? JSON.stringify({ riskAnswers, riskAnswerDetails }) : null,
+    inputs,
+    riskAnswers,
+    riskAnswerDetails,
+    manualTargets: snapshot.manualTargets ?? null,
+    manualAllocationPolicy: snapshot.manualAllocationPolicy ?? null,
+  };
+}
+
 /** While a client link is open or a submission awaits review, the client owns the shared answers. */
 const CLIENT_OWNED_RISK_STATUSES: ReadonlyArray<ClientRiskProfileRecord['workflowStatus']> = ['sent', 'client_in_progress', 'submitted'];
 
@@ -366,6 +456,11 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
     return normalizePlan(saved);
   });
   const [assumptions, setAssumptions] = useState<AssumptionSet>(() => loadAssumptions());
+  // Market calibration and FX rates load asynchronously after mount. Until
+  // both have settled, the assumptions on screen are provisional.
+  const [marketSettled, setMarketSettled] = useState(false);
+  const [fxSettled, setFxSettled] = useState(false);
+  const assumptionsSettled = marketSettled && fxSettled;
   const [riskAnswers, setRiskAnswersState] = useState<RiskAnswers>(() => loadRiskAnswers());
   const [riskAnswerDetails, setRiskAnswerDetails] = useState<ClientRiskProfileRecord['answerDetails']>({});
   const [manualTargets, setManualTargetsState] = useState<Record<AssetCategory, number> | null>(() => loadManualTargets());
@@ -382,114 +477,156 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
   const backendLoadedRef = useRef(false);
   const backendHydratingRef = useRef(false);
   const syncedRiskAnswersRef = useRef<string | null>(null);
+  // Content key of the last plan version written (or loaded), so autosave
+  // only records a version when the plan actually changed.
+  const lastVersionKeyRef = useRef<string | null>(null);
+  const versionBaselinePendingRef = useRef(false);
   // Version and workflow state of the household's shared risk profile, as
   // last seen by this session. Used to avoid overwriting newer answers.
   const sharedRiskProfileRef = useRef<Pick<ClientRiskProfileRecord, 'version' | 'workflowStatus'> | null>(null);
 
+  // Each household opened this session is remembered as it was last shown,
+  // so switching back to it is instant. The server copy is always re-read
+  // behind it and replaces the remembered view unless the adviser has
+  // already started editing.
+  const workspaceViewsRef = useRef(new Map<string, WorkspaceView>());
+  const serverKeyRef = useRef<string | null>(null);
+  const appliedViewRef = useRef<WorkspaceView | null>(null);
+  const liveStateRef = useRef({ inputs, riskAnswers, riskAnswerDetails, manualTargets, manualAllocationPolicy });
+  useEffect(() => {
+    liveStateRef.current = { inputs, riskAnswers, riskAnswerDetails, manualTargets, manualAllocationPolicy };
+  }, [inputs, riskAnswers, riskAnswerDetails, manualTargets, manualAllocationPolicy]);
+  // A plan version waiting for its debounce. Leaving a household writes it
+  // at once instead of dropping the last edits.
+  const pendingVersionSaveRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    // A different adviser or practice never sees another's remembered views.
+    workspaceViewsRef.current.clear();
+    forgetClientWorkspace();
+  }, [organizationId, user?.id]);
+
+  const applyWorkspaceView = useCallback((view: WorkspaceView) => {
+    backendPlanIdRef.current = view.planId;
+    backendCashflowIdsRef.current = { ...view.cashflowIds };
+    sharedRiskProfileRef.current = view.sharedRisk;
+    syncedRiskAnswersRef.current = view.syncedRiskKey;
+    serverKeyRef.current = view.serverKey;
+    appliedViewRef.current = view;
+    setInputs(view.inputs);
+    setRiskAnswersState(view.riskAnswers);
+    setRiskAnswerDetails(view.riskAnswerDetails);
+    setManualTargetsState(view.manualTargets);
+    setManualAllocationPolicyState(view.manualAllocationPolicy);
+    // The next autosave tick records the shown state as the baseline instead
+    // of writing a new version just for opening the household.
+    versionBaselinePendingRef.current = true;
+    lastVersionKeyRef.current = null;
+    backendLoadedRef.current = true;
+  }, []);
+
   useEffect(() => {
     if (!backendEnabled || !activeClientId) return;
+    const clientId = activeClientId;
     let cancelled = false;
-    backendHydratingRef.current = true;
-    backendLoadedRef.current = false;
-    backendCashflowIdsRef.current = {};
-    sharedRiskProfileRef.current = null;
+    const remembered = workspaceViewsRef.current.get(clientId);
+    const prefetched = remembered ? null : peekClientWorkspace(clientId);
+    const instant = remembered ?? (prefetched ? buildWorkspaceView(prefetched) : null);
+    if (instant) {
+      applyWorkspaceView(instant);
+      backendHydratingRef.current = false;
+    } else {
+      backendHydratingRef.current = true;
+      backendLoadedRef.current = false;
+      backendPlanIdRef.current = null;
+      backendCashflowIdsRef.current = {};
+      sharedRiskProfileRef.current = null;
+      appliedViewRef.current = null;
+    }
+
     (async () => {
       try {
-        const [client, profile, plans, sharedRiskProfile] = await Promise.all([
-          getClient(activeClientId),
-          getClientProfile(activeClientId),
-          listBackendPlans(activeClientId),
-          getClientRiskProfile(activeClientId),
-        ]);
-        let plan = plans.data[0] ? await getPlan(plans.data[0].id) : null;
-        if (!plan && backendEnabled) {
+        let workspace = await loadClientWorkspace(clientId);
+        if (!workspace.plan) {
           try {
-            const newPlanId = await createInitialPlanOnce(
-              activeClientId,
-              `${client.preferredName || client.firstName || 'Client'}'s Master Plan`,
+            await createInitialPlanOnce(
+              clientId,
+              `${workspace.client.preferredName || workspace.client.firstName || 'Client'}'s Master Plan`,
             );
-            plan = await getPlan(newPlanId);
+            workspace = await loadClientWorkspace(clientId);
           } catch (e) {
             console.warn('Could not auto-initialize client plan on backend:', e);
           }
         }
         if (cancelled) return;
-        backendPlanIdRef.current = plan?.id ?? null;
-        const rawSnapshot = (plan?.currentVersion?.inputSnapshot || {}) as Record<string, any>;
-        const snapshot = (rawSnapshot.inputs && typeof rawSnapshot.inputs === 'object'
-          ? { ...rawSnapshot.inputs, ...rawSnapshot }
-          : rawSnapshot) as Partial<MasterPlanInputs> & {
-          riskAnswers?: RiskAnswers;
-          manualTargets?: Record<AssetCategory, number> | null;
-          manualAllocationPolicy?: ManualAllocationPolicy | null;
-        };
-        const incomeRule = profile.cashflows.find((row) => row.type === 'income');
-        const expenseRule = profile.cashflows.find((row) => row.type === 'expense');
-        const sipRule = profile.cashflows.find((row) => row.type === 'sip');
-        for (const type of ['income', 'expense', 'sip', 'swp'] as const) {
-          const rule = profile.cashflows.find((row) => row.type === type);
-          if (rule?.id) backendCashflowIdsRef.current[type] = String(rule.id);
+        const fresh = buildWorkspaceView(workspace);
+        if (instant && fresh.serverKey === serverKeyRef.current) return;
+        const live = liveStateRef.current;
+        const shown = appliedViewRef.current;
+        const editedSinceShown = Boolean(instant && shown && (
+          live.inputs !== shown.inputs
+          || live.riskAnswers !== shown.riskAnswers
+          || live.manualTargets !== shown.manualTargets
+          || live.manualAllocationPolicy !== shown.manualAllocationPolicy
+        ));
+        if (editedSinceShown) {
+          // Keep the adviser's edits; only adopt the server's ids.
+          backendPlanIdRef.current = fresh.planId ?? backendPlanIdRef.current;
+          backendCashflowIdsRef.current = { ...fresh.cashflowIds, ...backendCashflowIdsRef.current };
+          sharedRiskProfileRef.current = fresh.sharedRisk;
+          serverKeyRef.current = fresh.serverKey;
+          return;
         }
-
-        const hydratedAssets = profile.assets.length > 0
-          ? profile.assets.map(mapServerAsset)
-          : Array.isArray(snapshot.assets) && snapshot.assets.length > 0
-            ? snapshot.assets
-            : [];
-        const hydratedLiabilities = profile.liabilities.length > 0
-          ? profile.liabilities.map(mapServerLiability)
-          : Array.isArray(snapshot.liabilities) && snapshot.liabilities.length > 0
-            ? snapshot.liabilities
-            : [];
-        const hydratedGoals = profile.goals.length > 0
-          ? profile.goals.map(mapServerGoal)
-          : Array.isArray(snapshot.goals) && snapshot.goals.length > 0
-            ? snapshot.goals
-            : [];
-
-        setInputs(normalizePlan({
-          ...snapshot,
-          client: {
-            ...defaultClientInputs().client,
-            ...(snapshot.client || {}),
-            name: client.preferredName || [client.firstName, client.lastName].filter(Boolean).join(' ') || '',
-            email: client.email || '', phone: client.phone || '', notes: client.notes || '',
-          },
-          annualIncome: incomeRule ? numberValue(incomeRule.annualAmount) : snapshot.annualIncome,
-          monthlyLivingExpenses: expenseRule ? numberValue(expenseRule.monthlyAmount) : snapshot.monthlyLivingExpenses,
-          assets: hydratedAssets,
-          liabilities: hydratedLiabilities,
-          goals: hydratedGoals,
-          sip: { ...defaultClientInputs().sip, ...(snapshot.sip || {}), amount: sipRule ? numberValue(sipRule.monthlyAmount) : numberValue(snapshot.sip?.amount) },
-        }));
-        setManualTargetsState(snapshot.manualTargets ?? null);
-        setManualAllocationPolicyState(snapshot.manualAllocationPolicy ?? null);
-        // The plan uses its own saved answers. The shared Risk Profiler
-        // record only replaces them once an adviser has applied it, so a
-        // client submission never changes the plan before it is reviewed.
-        // A legacy plan snapshot is promoted once when no shared profile
-        // exists, preserving existing adviser work.
-        const shared = 'answers' in sharedRiskProfile ? sharedRiskProfile : null;
-        sharedRiskProfileRef.current = shared ? { version: shared.version, workflowStatus: shared.workflowStatus } : null;
-        const planRiskAnswers = (snapshot.riskAnswers ?? {}) as RiskAnswers;
-        const planHasRiskAnswers = Object.keys(planRiskAnswers).length > 0;
-        const useShared = shared !== null && (shared.workflowStatus === 'applied' || (!planHasRiskAnswers && shared.workflowStatus === 'reviewed'));
-        const nextRiskAnswers = useShared ? shared.answers as RiskAnswers : planRiskAnswers;
-        const nextRiskAnswerDetails = useShared ? shared.answerDetails : {};
-        setRiskAnswersState(nextRiskAnswers);
-        setRiskAnswerDetails(nextRiskAnswerDetails);
-        syncedRiskAnswersRef.current = shared || !planHasRiskAnswers
-          ? JSON.stringify({ riskAnswers: nextRiskAnswers, riskAnswerDetails: nextRiskAnswerDetails })
-          : null;
-        backendLoadedRef.current = true;
+        applyWorkspaceView(fresh);
       } catch (error) {
-        console.warn('Could not hydrate the selected client from the backend:', error);
+        if (!cancelled && error instanceof ApiRequestError && (error.status === 404 || error.status === 403)) {
+          // The remembered household no longer exists or is no longer
+          // visible to this adviser. Drop it rather than keep editing a
+          // stale copy that can never be saved.
+          workspaceViewsRef.current.delete(clientId);
+          forgetClientWorkspace(clientId);
+          localStorage.removeItem('stw.activeClientId');
+          backendPlanIdRef.current = null;
+          backendLoadedRef.current = false;
+          setActiveClientId(null);
+          setInputs(normalizePlan(defaultClientInputs()));
+          setRiskAnswersState({});
+          setRiskAnswerDetails({});
+          setManualTargetsState(null);
+          setManualAllocationPolicyState(null);
+          window.dispatchEvent(new Event('stw:active-client-changed'));
+          showToast('That household is no longer available. Choose a household to continue.', 'error');
+          return;
+        }
+        if (!cancelled) console.warn('Could not hydrate the selected client from the backend:', error);
       } finally {
-        backendHydratingRef.current = false;
+        if (!cancelled) backendHydratingRef.current = false;
       }
     })();
-    return () => { cancelled = true; };
-  }, [activeClientId, backendEnabled, organizationId, user]);
+
+    return () => {
+      cancelled = true;
+      // Write any edit still waiting for its debounce, then remember the
+      // household exactly as it was shown.
+      pendingVersionSaveRef.current?.();
+      pendingVersionSaveRef.current = null;
+      if (backendLoadedRef.current && !backendHydratingRef.current) {
+        const live = liveStateRef.current;
+        workspaceViewsRef.current.set(clientId, {
+          serverKey: serverKeyRef.current ?? '',
+          planId: backendPlanIdRef.current,
+          cashflowIds: { ...backendCashflowIdsRef.current },
+          sharedRisk: sharedRiskProfileRef.current,
+          syncedRiskKey: syncedRiskAnswersRef.current,
+          inputs: live.inputs,
+          riskAnswers: live.riskAnswers,
+          riskAnswerDetails: live.riskAnswerDetails,
+          manualTargets: live.manualTargets,
+          manualAllocationPolicy: live.manualAllocationPolicy,
+        });
+      }
+    };
+  }, [activeClientId, backendEnabled, organizationId, user, applyWorkspaceView]);
 
   useEffect(() => {
     const syncActiveClient = () => setActiveClientId(localStorage.getItem('stw.activeClientId'));
@@ -561,6 +698,10 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
     setManualTargetsState(client.targetAllocation ?? null);
     setManualAllocationPolicyState(null);
   }, [activeClientId, backendEnabled]);
+
+  const planStorage: CalculatorContextType['planStorage'] = !activeClientId
+    ? 'unlinked'
+    : backendEnabled ? 'cloud' : 'local';
 
   const activeAssumptions = useMemo(() => {
     return getAssumptionsForMode(assumptionMode, assumptions, customCategoryReturns);
@@ -718,13 +859,35 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
   // records are synchronized through table endpoints.
   useEffect(() => {
     if (!backendEnabled || !activeClientId || !backendLoadedRef.current || backendHydratingRef.current || !backendPlanIdRef.current) return;
-    const timer = setTimeout(() => {
+    // Wait for market and FX assumptions, so opening a household does not
+    // record a version just because calibration finished after the baseline.
+    if (!assumptionsSettled) return;
+    const save = () => {
+      pendingVersionSaveRef.current = null;
+      const planId = backendPlanIdRef.current;
+      if (!planId) return;
       const versionSnapshot = buildVersionSnapshot(inputs, riskAnswers, manualTargets, manualAllocationPolicy);
-      void createPlanVersion(backendPlanIdRef.current as string, versionSnapshot)
-        .catch((error) => console.warn('Plan version save failed:', error));
-    }, 700);
+      const key = versionKey(versionSnapshot, activeAssumptions);
+      if (versionBaselinePendingRef.current) {
+        // First settle after opening the household: this is what was loaded.
+        versionBaselinePendingRef.current = false;
+        lastVersionKeyRef.current = key;
+        return;
+      }
+      if (key === lastVersionKeyRef.current) return;
+      lastVersionKeyRef.current = key;
+      // Send the assumptions too, so a server-side calculation on this
+      // version uses the same market assumptions as the screen.
+      void createPlanVersion(planId, versionSnapshot, activeAssumptions as unknown as Record<string, unknown>)
+        .catch((error) => {
+          lastVersionKeyRef.current = null; // retry on the next change
+          console.warn('Plan version save failed:', error);
+        });
+    };
+    pendingVersionSaveRef.current = save;
+    const timer = setTimeout(save, 1500);
     return () => clearTimeout(timer);
-  }, [activeClientId, backendEnabled, inputs, manualTargets, manualAllocationPolicy, riskAnswers]);
+  }, [activeClientId, backendEnabled, inputs, manualTargets, manualAllocationPolicy, riskAnswers, activeAssumptions, assumptionsSettled]);
 
   // Risk answers edited inside the plan are also offered to the shared
   // household profile (as an adviser draft that must be reviewed again).
@@ -811,7 +974,8 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       })
       .catch((err) => {
         console.warn('Could not auto-calibrate assumptions from CSV bundle:', err);
-      });
+      })
+      .finally(() => { if (active) setMarketSettled(true); });
     return () => { active = false; };
   }, []);
 
@@ -845,9 +1009,16 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       })
       .catch((error) => {
         console.warn('Could not refresh INR currency rates; using bundled reference rates:', error);
-      });
+      })
+      .finally(() => { if (active) setFxSettled(true); });
     return () => { active = false; };
   }, []);
+
+  // Keep the last calibrated set so the next page load starts from it
+  // instead of flashing the built-in defaults until market data arrives.
+  useEffect(() => {
+    if (marketSettled) saveAssumptions(assumptions);
+  }, [assumptions, marketSettled]);
 
   const setManualTargets = useCallback((value: React.SetStateAction<Record<AssetCategory, number> | null>) => {
     setManualTargetsState((prev) => {
@@ -956,27 +1127,6 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
     showToast('Workspace reset to a blank planning state.', 'info');
   }, [setRiskAnswers, setManualTargets, setManualAllocationPolicy, showToast]);
 
-  const loadPersona = useCallback((id: string) => {
-    const persona = getPersona(id);
-    if (!persona) {
-      showToast('Unknown sample persona', 'error');
-      return;
-    }
-    setInputs(persona.build());
-    setRiskAnswers(persona.riskAnswers ?? {});
-    setManualTargets(null);
-    setManualAllocationPolicy(null);
-    showToast(`Loaded sample: ${persona.label}`, 'info');
-  }, [showToast, setRiskAnswers, setManualTargets, setManualAllocationPolicy]);
-
-  const loadDemoWorkspace = useCallback(() => {
-    loadPersona('john-doe');
-  }, [loadPersona]);
-
-  const loadSampleWorkspace = useCallback(() => {
-    loadPersona('sharma-household');
-  }, [loadPersona]);
-
   // Ownership tags and household membership live in the versioned plan
   // snapshot only — there is no backend column for them, so no API sync here.
   const setAssetOwnership = useCallback((assetId: string, ownerMemberIds: string[]) => {
@@ -1039,11 +1189,13 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       // version of it rather than creating another plan on every save.
       const currentPlanId = backendPlanIdRef.current;
       if (!name && backendEnabled && activeClientId && currentPlanId && backendLoadedRef.current) {
+        const versionSnapshot = buildVersionSnapshot(inputs, riskAnswers, manualTargets, manualAllocationPolicy);
         await createPlanVersion(
           currentPlanId,
-          buildVersionSnapshot(inputs, riskAnswers, manualTargets, manualAllocationPolicy),
-          assumptions as unknown as Record<string, unknown>,
+          versionSnapshot,
+          activeAssumptions as unknown as Record<string, unknown>,
         );
+        lastVersionKeyRef.current = versionKey(versionSnapshot, activeAssumptions);
         showToast('Plan saved to cloud', 'success');
         return true;
       }
@@ -1059,7 +1211,7 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       showToast(err instanceof Error ? err.message : 'Failed to save plan', 'error');
       return false;
     }
-  }, [inputs, assumptions, riskAnswers, manualTargets, manualAllocationPolicy, showToast, refreshSavedPlans, backendEnabled, activeClientId]);
+  }, [inputs, assumptions, activeAssumptions, riskAnswers, manualTargets, manualAllocationPolicy, showToast, refreshSavedPlans, backendEnabled, activeClientId]);
 
   const loadSavedPlan = useCallback(async (id: string) => {
     try {
@@ -1416,6 +1568,7 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       wealthResult,
       assumptions,
       planningAssumptions: deferredAssumptions,
+      planStorage,
       setAssumptions,
       riskAnswers,
       setRiskAnswers,
@@ -1431,9 +1584,6 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       manualAllocationPolicy,
       setManualAllocationPolicy,
       resetToDefaults,
-      loadPersona,
-      loadDemoWorkspace,
-      loadSampleWorkspace,
       setAssetOwnership,
       addFamilyMember,
       removeFamilyMember,
@@ -1477,6 +1627,7 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       wealthResult,
       assumptions,
       deferredAssumptions,
+      planStorage,
       riskAnswers,
       setRiskAnswers,
       riskAnswerDetails,
@@ -1491,9 +1642,6 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       manualAllocationPolicy,
       setManualAllocationPolicy,
       resetToDefaults,
-      loadPersona,
-      loadDemoWorkspace,
-      loadSampleWorkspace,
       setAssetOwnership,
       addFamilyMember,
       removeFamilyMember,
@@ -1574,6 +1722,15 @@ function buildVersionSnapshot(
 ): Record<string, unknown> {
   const { monthlyExpenditure: _total, ...fullSnapshot } = inputs;
   return { ...fullSnapshot, inputs: fullSnapshot, manualTargets, manualAllocationPolicy, riskAnswers };
+}
+
+/**
+ * Content identity of a plan version. Fetch timestamps on the assumption set
+ * are left out so a background FX refresh alone does not create a version.
+ */
+function versionKey(snapshot: Record<string, unknown>, assumptionSet: AssumptionSet): string {
+  const { fetchedAt: _fetchedAt, fxFetchedAt: _fxFetchedAt, ...assumptionContent } = assumptionSet;
+  return JSON.stringify({ snapshot, assumptions: assumptionContent });
 }
 
 // A household with no plan gets one on first open. Share the in-flight request

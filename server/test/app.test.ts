@@ -565,3 +565,229 @@ test('calculate reads rates as percentage points, so 1% inflation is not 100%', 
   assert.ok(one.requiredCorpus < six.requiredCorpus, 'higher inflation needs a larger corpus');
   assert.ok(one.requiredCorpus < 1e10, `requiredCorpus at 1% inflation was ${one.requiredCorpus}`);
 });
+
+async function signIn(app: Awaited<ReturnType<typeof buildApp>>, email = 'adviser@soundthesis.local') {
+  const login = await request(app, { method: 'POST', url: '/api/v1/auth/dev-login', payload: { email } });
+  assert.equal(login.response.statusCode, 200);
+  return { authorization: `Bearer ${login.body.token}`, 'x-organization-id': login.body.memberships[0].organizationId as string };
+}
+
+async function addMember(store: ReturnType<typeof createInMemoryStore>, authUserId: string, role: 'wealth_practitioner' | 'read_only') {
+  const owner = await store.findUserByEmail('adviser@soundthesis.local');
+  const organization = (await store.listMemberships(owner!.id))[0];
+  const user = await store.upsertUser({ authUserId, email: `${authUserId}@example.com`, fullName: authUserId });
+  await store.addMembership({ user, organization: { id: organization.organizationId, name: organization.organizationName }, role });
+  return user;
+}
+
+test('financial resource bodies are validated and cannot set row-owned fields', async () => {
+  const app = await buildApp(createInMemoryStore());
+  try {
+    const headers = await signIn(app);
+    const client = await request(app, { method: 'POST', url: '/api/v1/clients', headers, payload: { firstName: 'Valid', lastName: 'Body' } });
+    const base = `/api/v1/clients/${client.body.id}`;
+
+    // The payloads the web app sends are accepted, extra metadata included.
+    const asset = await request(app, { method: 'POST', url: `${base}/assets`, headers, payload: { name: 'Equity MF', assetType: 'equity', assetCategory: 'equity', currency: 'INR', currentValue: 100, expectedReturn: 12, liquidateAtRetirement: true, note: 'kept' } });
+    assert.equal(asset.response.statusCode, 201);
+    assert.equal(asset.body.note, 'kept');
+    assert.equal((await request(app, { method: 'POST', url: `${base}/liabilities`, headers, payload: { name: 'Loan', liabilityType: 'loan', outstandingAmount: 10, interestRate: 8.5, monthlyPayment: 1, metadata: { tenureYears: 10, includeInExpenses: true } } })).response.statusCode, 201);
+    const cashflow = await request(app, { method: 'POST', url: `${base}/cashflows`, headers, payload: { type: 'income', name: 'Household income', annualAmount: 1200, monthlyAmount: 100, metadata: { source: 'planning-studio' } } });
+    assert.equal(cashflow.response.statusCode, 201);
+    assert.equal((await request(app, { method: 'PATCH', url: `${base}/cashflows/${cashflow.body.id}`, headers, payload: { monthlyAmount: 200 } })).response.statusCode, 200);
+    const goal = await request(app, { method: 'POST', url: `${base}/goals`, headers, payload: { name: 'Education', targetAmount: 1000, yearsToGoal: 10, priority: 'important', inflationRate: 8, recurring: false } });
+    assert.equal(goal.response.statusCode, 201);
+
+    // Reproduced defects are rejected.
+    const invalid: [string, string, unknown][] = [
+      ['PATCH', `${base}/assets/${asset.body.id}`, { id: 'hijack' }],
+      ['PATCH', `${base}/assets/${asset.body.id}`, { status: 'active' }],
+      ['POST', `${base}/assets`, { name: 'x', clientId: client.body.id }],
+      ['POST', `${base}/assets`, { name: 'x', currentValue: -1e9 }],
+      ['POST', `${base}/assets`, [{ name: 'x' }]],
+      ['POST', `${base}/goals`, { name: 'x', targetAmount: 'abc' }],
+      ['PATCH', `${base}/goals/${goal.body.id}`, { yearsToGoal: -5 }],
+      ['PATCH', `${base}/goals/${goal.body.id}`, { inflationRate: 101 }],
+      ['POST', `${base}/cashflows`, { type: 'bonus', monthlyAmount: 1 }],
+    ];
+    for (const [method, url, payload] of invalid) {
+      const result = await request(app, { method: method as 'POST' | 'PATCH', url, headers, payload });
+      assert.equal(result.response.statusCode, 400, `${method} ${url} ${JSON.stringify(payload)}`);
+      assert.equal(result.body.error.code, 'VALIDATION_ERROR');
+    }
+
+    // The record keeps its id and an archived record stays archived.
+    const archived = await request(app, { method: 'POST', url: `${base}/assets/${asset.body.id}/archive`, headers });
+    assert.equal(archived.body.status, 'archived');
+    const profile = await request(app, { method: 'GET', url: `${base}/profile`, headers });
+    assert.deepEqual(profile.body.assets.map((item: { id: string; status: string }) => [item.id, item.status]), [[asset.body.id, 'archived']]);
+  } finally {
+    await app.close();
+  }
+});
+
+test('stored data never overrides a resource row id or status', async () => {
+  const store = createInMemoryStore();
+  const owner = await store.findUserByEmail('adviser@soundthesis.local');
+  const organizationId = (await store.listMemberships(owner!.id))[0].organizationId;
+  const client = await store.createClient(organizationId, owner!, { firstName: 'Row', lastName: 'Owned' });
+  const record = await store.createResource(organizationId, client.id, 'assets', { name: 'x', id: 'hijack', status: 'active' });
+  assert.notEqual(record!.id, 'hijack');
+  await store.archiveResource(organizationId, client.id, 'assets', String(record!.id));
+  await store.updateResource(organizationId, client.id, 'assets', String(record!.id), { status: 'active', id: 'hijack' });
+  const profile = await store.getProfile(organizationId, client.id);
+  assert.equal(profile!.assets[0].id, record!.id);
+  assert.equal(profile!.assets[0].status, 'archived');
+});
+
+test('read-only members cannot edit clients or run calculations, and names cannot be blanked', async () => {
+  const store = createInMemoryStore();
+  await addMember(store, 'read-only-member', 'read_only');
+  const app = await buildApp(store);
+  try {
+    const owner = await signIn(app);
+    const client = await request(app, { method: 'POST', url: '/api/v1/clients', headers: owner, payload: { firstName: 'Role', lastName: 'Check' } });
+    const plan = await request(app, { method: 'POST', url: `/api/v1/clients/${client.body.id}/plans`, headers: owner, payload: { name: 'Plan' } });
+    await request(app, { method: 'POST', url: `/api/v1/plans/${plan.body.id}/versions`, headers: owner, payload: { inputSnapshot: { currentAge: 35, retirementAge: 60, lifeExpectancy: 85 } } });
+
+    const blank = await request(app, { method: 'PATCH', url: `/api/v1/clients/${client.body.id}`, headers: owner, payload: { firstName: '' } });
+    assert.equal(blank.response.statusCode, 400);
+
+    const readOnly = await signIn(app, 'read-only-member@example.com');
+    const edit = await request(app, { method: 'PATCH', url: `/api/v1/clients/${client.body.id}`, headers: readOnly, payload: { notes: 'changed' } });
+    assert.equal(edit.response.statusCode, 403);
+    const calculate = await request(app, { method: 'POST', url: `/api/v1/plans/${plan.body.id}/calculate`, headers: readOnly, payload: {} });
+    assert.equal(calculate.response.statusCode, 403);
+    const audit = await request(app, { method: 'GET', url: '/api/v1/audit-events', headers: owner });
+    assert.ok(!audit.body.data.some((event: { eventType: string }) => event.eventType === 'calculation.completed'));
+  } finally {
+    await app.close();
+  }
+});
+
+test('audit events and client drafts are limited to households an adviser is assigned to', async () => {
+  const store = createInMemoryStore();
+  await addMember(store, 'unassigned-adviser', 'wealth_practitioner');
+  let privateClientId = '';
+  const listClientDrafts = store.listClientDrafts.bind(store);
+  store.listClientDrafts = async (organizationId: string) => {
+    const now = new Date().toISOString();
+    return [...await listClientDrafts(organizationId), { id: '11111111-1111-4111-8111-111111111111', clientId: privateClientId, name: 'Private Household draft', status: 'active', isSample: false, sampleKey: null, data: {}, createdAt: now, updatedAt: now }];
+  };
+  const app = await buildApp(store);
+  try {
+    const owner = await signIn(app);
+    const client = await request(app, { method: 'POST', url: '/api/v1/clients', headers: owner, payload: { firstName: 'Private', lastName: 'Household' } });
+    privateClientId = client.body.id;
+    const plan = await request(app, { method: 'POST', url: `/api/v1/clients/${privateClientId}/plans`, headers: owner, payload: { name: 'Plan' } });
+    await request(app, { method: 'POST', url: `/api/v1/plans/${plan.body.id}/versions`, headers: owner, payload: {} });
+    await request(app, { method: 'POST', url: '/api/v1/client-drafts', headers: owner, payload: { name: 'Unlinked intake' } });
+
+    const ownerAudit = await request(app, { method: 'GET', url: '/api/v1/audit-events', headers: owner });
+    assert.ok(ownerAudit.body.data.some((event: { eventType: string }) => event.eventType === 'plan.version_created'));
+    assert.equal((await request(app, { method: 'GET', url: '/api/v1/client-drafts', headers: owner })).body.data.length, 2);
+
+    const adviser = await signIn(app, 'unassigned-adviser@example.com');
+    const audit = await request(app, { method: 'GET', url: '/api/v1/audit-events', headers: adviser });
+    assert.equal(audit.response.statusCode, 200);
+    assert.equal(audit.body.data.length, 0);
+    assert.ok(!JSON.stringify(audit.body).includes(privateClientId));
+    const drafts = await request(app, { method: 'GET', url: '/api/v1/client-drafts', headers: adviser });
+    assert.deepEqual(drafts.body.data.map((draft: { name: string }) => draft.name), ['Unlinked intake']);
+  } finally {
+    await app.close();
+  }
+});
+
+test('a practice the caller does not belong to is refused rather than swapped', async () => {
+  const app = await buildApp(createInMemoryStore());
+  try {
+    const headers = await signIn(app);
+    const result = await request(app, { method: 'GET', url: '/api/v1/clients', headers: { ...headers, 'x-organization-id': 'some-other-practice' } });
+    assert.equal(result.response.statusCode, 403);
+    assert.equal(result.body.error.code, 'ORGANIZATION_FORBIDDEN');
+  } finally {
+    await app.close();
+  }
+});
+
+test('unknown or malformed ids return 404 and client errors keep their 4xx status', async () => {
+  const app = await buildApp(createInMemoryStore());
+  try {
+    const headers = await signIn(app);
+    const missing = '22222222-2222-4222-8222-222222222222';
+    const patchReport = await request(app, { method: 'PATCH', url: `/api/v1/reports/${missing}`, headers, payload: { status: 'approved' } });
+    assert.equal(patchReport.response.statusCode, 404);
+    assert.equal(patchReport.body.error.code, 'REPORT_NOT_FOUND');
+    const archiveReport = await request(app, { method: 'POST', url: `/api/v1/reports/${missing}/archive`, headers });
+    assert.equal(archiveReport.response.statusCode, 404);
+    assert.equal(archiveReport.body.error.code, 'REPORT_NOT_FOUND');
+
+    for (const [url, code] of [
+      ['/api/v1/clients/not-a-uuid', 'CLIENT_NOT_FOUND'],
+      ['/api/v1/plans/not-a-uuid', 'PLAN_NOT_FOUND'],
+      ['/api/v1/reports?clientId=not-a-uuid', 'CLIENT_NOT_FOUND'],
+    ]) {
+      const result = await request(app, { method: 'GET', url, headers });
+      assert.equal(result.response.statusCode, 404, url);
+      assert.equal(result.body.error.code, code);
+    }
+    const client = await request(app, { method: 'POST', url: '/api/v1/clients', headers, payload: { firstName: 'Id', lastName: 'Check' } });
+    const resource = await request(app, { method: 'PATCH', url: `/api/v1/clients/${client.body.id}/assets/not-a-uuid`, headers, payload: { name: 'x' } });
+    assert.equal(resource.response.statusCode, 404);
+    assert.equal(resource.body.error.code, 'RESOURCE_NOT_FOUND');
+
+    const malformed = await app.inject({ method: 'POST', url: '/api/v1/clients', headers: { ...headers, 'content-type': 'application/json' }, payload: '{"firstName":' });
+    assert.equal(malformed.statusCode, 400);
+    const empty = await app.inject({ method: 'POST', url: '/api/v1/clients', headers: { ...headers, 'content-type': 'application/json' }, payload: '' });
+    assert.equal(empty.statusCode, 400);
+    const tooLarge = await app.inject({ method: 'POST', url: '/api/v1/clients', headers: { ...headers, 'content-type': 'application/json' }, payload: JSON.stringify({ notes: 'x'.repeat(1_100_000) }) });
+    assert.equal(tooLarge.statusCode, 413);
+  } finally {
+    await app.close();
+  }
+});
+
+test('concurrent plan saves receive distinct version numbers', async () => {
+  const app = await buildApp(createInMemoryStore());
+  try {
+    const headers = await signIn(app);
+    const client = await request(app, { method: 'POST', url: '/api/v1/clients', headers, payload: { firstName: 'Race', lastName: 'Check' } });
+    const plan = await request(app, { method: 'POST', url: `/api/v1/clients/${client.body.id}/plans`, headers, payload: { name: 'Plan' } });
+    const saves = await Promise.all([1, 2, 3].map(() => request(app, { method: 'POST', url: `/api/v1/plans/${plan.body.id}/versions`, headers, payload: {} })));
+    assert.deepEqual(saves.map((save) => save.body.versionNumber).sort(), [1, 2, 3]);
+  } finally {
+    await app.close();
+  }
+});
+
+test('the workspace endpoint opens a household in one request and respects access', async () => {
+  const store = createInMemoryStore();
+  await addMember(store, 'workspace-adviser', 'wealth_practitioner');
+  const app = await buildApp(store);
+  try {
+    const owner = await signIn(app);
+    const client = await request(app, { method: 'POST', url: '/api/v1/clients', headers: owner, payload: { firstName: 'Open', lastName: 'Fast' } });
+    await request(app, { method: 'POST', url: `/api/v1/clients/${client.body.id}/assets`, headers: owner, payload: { name: 'Equity', currentValue: 1_000_000, category: 'equity' } });
+    const plan = await request(app, { method: 'POST', url: `/api/v1/clients/${client.body.id}/plans`, headers: owner, payload: { name: 'Plan' } });
+    await request(app, { method: 'POST', url: `/api/v1/plans/${plan.body.id}/versions`, headers: owner, payload: { inputSnapshot: { currentAge: 40, retirementAge: 60 } } });
+
+    const workspace = await request(app, { method: 'GET', url: `/api/v1/clients/${client.body.id}/workspace`, headers: owner });
+    assert.equal(workspace.response.statusCode, 200);
+    assert.equal(workspace.body.client.id, client.body.id);
+    assert.equal(workspace.body.profile.assets.length, 1);
+    assert.equal(workspace.body.profile.netWorth, 1_000_000);
+    assert.equal(workspace.body.plan.id, plan.body.id);
+    assert.equal(workspace.body.plan.currentVersion.inputSnapshot.retirementAge, 60);
+    assert.deepEqual(workspace.body.riskProfile, { data: null });
+
+    const list = await request(app, { method: 'GET', url: '/api/v1/clients', headers: owner });
+    assert.equal(list.body.data.find((row: { id: string }) => row.id === client.body.id)?.financialSummary.netWorth, 1_000_000);
+
+    const unassigned = await signIn(app, 'workspace-adviser@example.com');
+    const hidden = await request(app, { method: 'GET', url: `/api/v1/clients/${client.body.id}/workspace`, headers: unassigned });
+    assert.equal(hidden.response.statusCode, 404);
+  } finally {
+    await app.close();
+  }
+});

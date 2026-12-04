@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Lock, Mail } from 'lucide-react';
 import { AuthInput, AuthLayout } from '../components/auth/AuthLayout';
 import { useAuth } from '../context/AuthContext';
+import { demoAuth } from '../lib/authClient';
 import { EASE_STANDARD } from '../lib/motion';
 
 type Mode = 'sign-in' | 'sign-up' | 'reset' | 'recovery';
@@ -128,13 +129,15 @@ export function AuthPage({ initialMode = 'sign-in' }: { initialMode?: Mode }) {
                 label={mode === 'recovery' ? 'New password' : 'Password'}
                 icon={Lock}
                 revealable
-                required
-                minLength={8}
+                // Local development sign-in ignores the password. The length
+                // rule applies only when choosing a new password.
+                required={!(demoAuth && mode === 'sign-in')}
+                minLength={mode === 'sign-in' ? undefined : 8}
                 autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
-                placeholder={mode === 'sign-in' ? 'Your password' : 'At least 8 characters'}
+                placeholder={mode === 'sign-in' ? (demoAuth ? 'Not needed for local development' : 'Your password') : 'At least 8 characters'}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                hint={mode === 'sign-in' ? <button type="button" className="auth2-link" onClick={() => changeMode('reset')}>Forgot password?</button> : undefined}
+                hint={mode === 'sign-in' && !demoAuth ? <button type="button" className="auth2-link" onClick={() => changeMode('reset')}>Forgot password?</button> : undefined}
               />
             )}
             {creatingPassword && password && <StrengthMeter score={score} />}

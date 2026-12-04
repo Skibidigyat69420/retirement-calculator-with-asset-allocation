@@ -5,14 +5,14 @@
       "name": "ui-preview-api",
       "runtimeExecutable": "node",
       "runtimeArgs": ["--import", "tsx", "server/src/server.ts"],
-      "env": { "PORT": "4000", "DATABASE_URL": "", "NODE_ENV": "development" },
-      "port": 4000
+      "env": { "PORT": "4001", "DATABASE_URL": "", "NODE_ENV": "development" },
+      "port": 4001
     },
     {
       "name": "ui-preview-web",
       "runtimeExecutable": "npx",
       "runtimeArgs": ["vite", "--port", "5180", "--strictPort"],
-      "env": { "VITE_AUTH_MODE": "dev" },
+      "env": { "VITE_AUTH_MODE": "dev", "VITE_API_BASE_URL": "http://localhost:4001/api/v1" },
       "port": 5180
     }
   ]

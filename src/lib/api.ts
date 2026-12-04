@@ -372,6 +372,52 @@ export function listPracticeRiskAssessments(): Promise<{ data: AdviserRiskAssess
   return request<{ data: AdviserRiskAssessmentRecord[] }>('/risk-assessments');
 }
 
+/** Everything needed to open a household, from one request. */
+export interface ClientWorkspace {
+  client: ClientRecord;
+  profile: FinancialProfileResponse;
+  plan: PlanRecord | null;
+  riskProfile: ClientRiskProfileRecord | { data: null };
+}
+
+export function getClientWorkspace(clientId: string): Promise<ClientWorkspace> {
+  return request<ClientWorkspace>(`/clients/${clientId}/workspace`);
+}
+
+// Households read recently, so switching to one opens it at once while a
+// fresh copy loads behind it. Hovering a household in the switcher warms it.
+const WORKSPACE_PREFETCH_TTL_MS = 60_000;
+const workspaceCache = new Map<string, { data: ClientWorkspace; fetchedAt: number }>();
+const workspaceRequests = new Map<string, Promise<ClientWorkspace>>();
+
+export function loadClientWorkspace(clientId: string): Promise<ClientWorkspace> {
+  const pending = workspaceRequests.get(clientId);
+  if (pending) return pending;
+  const next = getClientWorkspace(clientId)
+    .then((data) => {
+      workspaceCache.set(clientId, { data, fetchedAt: Date.now() });
+      return data;
+    })
+    .finally(() => workspaceRequests.delete(clientId));
+  workspaceRequests.set(clientId, next);
+  return next;
+}
+
+export function peekClientWorkspace(clientId: string): ClientWorkspace | null {
+  return workspaceCache.get(clientId)?.data ?? null;
+}
+
+export function prefetchClientWorkspace(clientId: string): void {
+  const cached = workspaceCache.get(clientId);
+  if (workspaceRequests.has(clientId) || (cached && Date.now() - cached.fetchedAt < WORKSPACE_PREFETCH_TTL_MS)) return;
+  void loadClientWorkspace(clientId).catch(() => undefined);
+}
+
+export function forgetClientWorkspace(clientId?: string): void {
+  if (clientId) workspaceCache.delete(clientId);
+  else workspaceCache.clear();
+}
+
 export function getClientRiskProfile(clientId: string): Promise<ClientRiskProfileRecord | { data: null }> {
   return request<ClientRiskProfileRecord | { data: null }>(`/clients/${clientId}/risk-profile`);
 }

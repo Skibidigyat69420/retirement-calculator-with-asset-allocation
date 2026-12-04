@@ -14,8 +14,8 @@ export function PolicyCenterPage() {
   return (
     <div className="space-y-8 pb-8">
       <PageHeader
-        eyebrow="Policy / overview"
-        title="Make the policy position explainable."
+        eyebrow="Policy"
+        title="Policy overview"
         description={policyReady
           ? 'Start with the household objective, then turn the recorded plan and risk evidence into a reviewable policy proposal.'
           : 'A policy needs an objective, liquidity needs and risk evidence before an allocation can be defended.'}
@@ -88,7 +88,7 @@ export function PolicyCenterPage() {
       <WorkflowFooter
         prev={{ path: '/master-plan?step=results', label: 'Plan & Projections' }}
         next={{ path: '/dossier', label: 'Proceed to Dossier' }}
-        stepIndicator="Chapter 03 / 05 — Policy"
+        stepIndicator="Step 3 of 5 · Policy"
       />
     </div>
   );

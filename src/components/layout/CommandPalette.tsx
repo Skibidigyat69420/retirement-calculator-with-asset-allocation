@@ -4,7 +4,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Search,
   FolderOpen,
-  FlaskConical,
   RotateCcw,
   Sun,
   Moon,
@@ -20,7 +19,6 @@ import { navItems } from './navItems';
 import { useCalculator } from '../../context/CalculatorContext';
 import { useTheme } from '../../lib/theme';
 import { formatDate } from '../../lib/formatters';
-import { PERSONAS } from '../../lib/personas';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -42,7 +40,7 @@ const matches = (query: string, ...fields: (string | undefined)[]) =>
 
 export const CommandPalette = ({ open, onClose, onRequestReset }: CommandPaletteProps) => {
   const navigate = useNavigate();
-  const { savedPlans, loadSavedPlan, loadPersona, saveCurrentPlan } = useCalculator();
+  const { savedPlans, loadSavedPlan, saveCurrentPlan } = useCalculator();
   const { theme, setTheme } = useTheme();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -130,16 +128,6 @@ export const CommandPalette = ({ open, onClose, onRequestReset }: CommandPalette
         icon: Printer,
         run: () => navigate('/dossier'),
       },
-      ...PERSONAS.map(
-        (persona): PaletteEntry => ({
-          id: `action:persona-${persona.id}`,
-          group: 'Actions' as const,
-          label: `Sample: ${persona.label}`,
-          sublabel: persona.tagline,
-          icon: FlaskConical,
-          run: () => loadPersona(persona.id),
-        }),
-      ),
       {
         id: 'action:reset',
         group: 'Actions' as const,
@@ -161,7 +149,7 @@ export const CommandPalette = ({ open, onClose, onRequestReset }: CommandPalette
     // Empty query: quiet defaults — a few navigate targets + all actions.
     if (!q) return [...navigateEntries.slice(0, 6), ...actions];
     return [...plans, ...navigateEntries, ...actions];
-  }, [query, savedPlans, theme, navigate, loadSavedPlan, loadPersona, saveCurrentPlan, setTheme, onRequestReset]);
+  }, [query, savedPlans, theme, navigate, loadSavedPlan, saveCurrentPlan, setTheme, onRequestReset]);
 
   // Clamp the active row instead of resetting it in an effect.
   const clampedIndex = entries.length === 0 ? 0 : Math.min(activeIndex, entries.length - 1);

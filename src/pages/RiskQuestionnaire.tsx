@@ -53,7 +53,7 @@ export const RiskQuestionnaire = () => {
     return (
       <div className="space-y-6 pb-8">
         <PageHeader
-          title="Risk Profile"
+          title="Risk profile"
           variant="hero"
           description="The risk profile establishes a recommended risk budget: strategic allocation, volatility constraints and goal-success thresholds. You can accept that starting point, refine it for the client, or write an independent IPS after the assessment."
           actions={<Button variant="outline" onClick={() => navigate('/risk-profiler')}>Create client link</Button>}
@@ -101,8 +101,8 @@ export const RiskQuestionnaire = () => {
     return (
       <div className="space-y-6 pb-8">
         <PageHeader
-          title="Risk Questionnaire"
-          description="Fourteen questions across eight dimensions. Answers persist with the workspace; a completed profile feeds the strategic allocation, volatility constraints, and goal success thresholds."
+          title="Risk questionnaire"
+          description="Fourteen questions. Answers save as you go, and the result sets the target allocation and risk limits."
           actions={
             <div className="flex gap-2"><Button variant="outline" onClick={() => navigate('/risk-profiler')}>Create client link</Button><Button variant="outline" disabled={!complete} onClick={() => setMode('report')} title={complete ? undefined : 'Answer every question to view the report'}>View report<ArrowRight size={15} strokeWidth={1.7} className="ml-1.5" aria-hidden="true" /></Button></div>
           }

@@ -177,6 +177,105 @@ function error(reply: FastifyReply, status: number, code: string, message: strin
   return reply.status(status).send({ error: { code, message } });
 }
 
+// Record ids are Postgres uuid columns. Any 8-4-4-4-12 hex id is accepted (so
+// the seeded nil/sequential demo ids still work); anything else cannot exist,
+// and is answered with the same 404 in memory and Postgres rather than letting
+// the database reject the cast with a 500.
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const idParam = z.string().regex(UUID_PATTERN);
+
+const NOT_FOUND_BY_PARAM: Record<string, [string, string]> = {
+  clientId: ['CLIENT_NOT_FOUND', 'Client was not found.'],
+  planId: ['PLAN_NOT_FOUND', 'Plan was not found.'],
+  reportId: ['REPORT_NOT_FOUND', 'Report was not found.'],
+  assessmentId: ['RISK_ASSESSMENT_NOT_FOUND', 'This risk questionnaire is not available.'],
+  draftId: ['CLIENT_DRAFT_NOT_FOUND', 'Client draft was not found.'],
+  id: ['RESOURCE_NOT_FOUND', 'Resource was not found.'],
+};
+
+class RecordNotFoundError extends Error {
+  readonly statusCode = 404;
+  readonly code: string;
+  constructor(code: string, message: string) { super(message); this.code = code; }
+}
+
+function parseIds<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  const key = String(result.error.issues[0]?.path[0] ?? 'id');
+  const [code, message] = NOT_FOUND_BY_PARAM[key] ?? NOT_FOUND_BY_PARAM.id;
+  throw new RecordNotFoundError(code, message);
+}
+
+// Financial resource bodies. Unknown metadata fields pass through, but the
+// fields the planning engine reads must be well-typed, and keys owned by the
+// row itself can never be set from a request body.
+const RESERVED_RESOURCE_KEYS = ['id', 'status', 'organizationId', 'clientId'] as const;
+const money = z.number().min(0);
+const percent = z.number().min(0).max(100);
+// Expected returns can be negative (e.g. a depreciating holding).
+const returnPercent = z.number().min(-100).max(100);
+const label = z.string().max(500);
+
+function resourceSchemas(shape: Record<string, z.ZodType>, required: string[]) {
+  const rejectReserved = (body: Record<string, unknown>, ctx: z.RefinementCtx) => {
+    for (const key of RESERVED_RESOURCE_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(body, key)) ctx.addIssue({ code: 'custom', path: [key], message: `${key} cannot be set on a financial resource.` });
+    }
+  };
+  const createShape = Object.fromEntries(Object.entries(shape).map(([key, schema]) => [key, required.includes(key) ? schema : schema.optional()]));
+  return {
+    create: z.object(createShape).passthrough().superRefine(rejectReserved),
+    patch: z.object(shape).partial().passthrough().superRefine(rejectReserved),
+  };
+}
+
+const RESOURCE_SCHEMAS = {
+  assets: resourceSchemas({
+    name: label,
+    assetType: label,
+    assetCategory: z.enum(['equity', 'debt', 'gold', 'realestate', 'liquid', 'other']),
+    category: label,
+    currency: z.string().trim().min(1).max(16),
+    currentValue: money,
+    value: money,
+    amount: money,
+    balance: money,
+    expectedReturn: returnPercent,
+    returnRate: returnPercent,
+    liquidateAtRetirement: z.boolean(),
+  }, ['name']),
+  liabilities: resourceSchemas({
+    name: label,
+    liabilityType: label,
+    outstandingAmount: money,
+    principal: money,
+    balance: money,
+    amount: money,
+    interestRate: percent,
+    rate: percent,
+    monthlyPayment: money,
+    metadata: z.object({ tenureYears: z.number().min(0).max(100).optional(), includeInExpenses: z.boolean().optional() }).passthrough(),
+  }, ['name']),
+  cashflows: resourceSchemas({
+    type: z.enum(['income', 'expense', 'sip', 'swp']),
+    name: label,
+    monthlyAmount: money,
+    annualAmount: money,
+    amount: money,
+    metadata: z.record(z.string(), z.unknown()),
+  }, ['type']),
+  goals: resourceSchemas({
+    name: label,
+    targetAmount: money,
+    yearsToGoal: z.number().min(0).max(100),
+    priority: z.enum(['essential', 'important', 'aspirational']),
+    inflationRate: percent,
+    inflation: percent,
+    recurring: z.boolean(),
+  }, ['name']),
+} as const;
+
 async function audit(
   store: AppStore,
   actor: Actor,
@@ -245,10 +344,42 @@ async function resolveSupabaseUser(token: string): Promise<SupabaseUser | null> 
   return data.user;
 }
 
+// Verifying a sign-in means a call to the auth provider plus two database
+// reads, which made every request seconds slower than its own query. A
+// verified practice member is reused for a short while; any change to the
+// practice (every non-GET request) clears the cache so roles and
+// memberships are never stale after an edit.
+const ACTOR_CACHE_TTL_MS = 30_000;
+const actorCaches = new WeakMap<AppStore, Map<string, { actor: Actor; expiresAt: number }>>();
+
+function actorCacheFor(store: AppStore) {
+  let cache = actorCaches.get(store);
+  if (!cache) {
+    cache = new Map();
+    actorCaches.set(store, cache);
+  }
+  return cache;
+}
+
 async function actorFromRequest(store: AppStore, request: FastifyRequest): Promise<Actor | null> {
   const header = request.headers.authorization;
   const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : null;
   if (!token) return null;
+
+  const cache = actorCacheFor(store);
+  const cached = cache.get(token);
+  if (cached && cached.expiresAt > Date.now()) return cached.actor;
+  if (cached) cache.delete(token);
+
+  const actor = await verifyActor(store, token);
+  if (actor && actor.memberships.length > 0) {
+    if (cache.size > 500) cache.clear();
+    cache.set(token, { actor, expiresAt: Date.now() + ACTOR_CACHE_TTL_MS });
+  }
+  return actor;
+}
+
+async function verifyActor(store: AppStore, token: string): Promise<Actor | null> {
 
   let user: UserRecord | null = null;
   if (token.startsWith('dev:')) {
@@ -282,7 +413,13 @@ async function requireOrganization(store: AppStore, request: FastifyRequest, rep
     return null;
   }
   const requested = typeof request.headers['x-organization-id'] === 'string' ? request.headers['x-organization-id'] : null;
-  const organizationId = requested && actor.memberships.some((membership) => membership.organizationId === requested) ? requested : actor.organizationId;
+  // A named practice must be one of the caller's memberships. Silently
+  // falling back to another practice would act on the wrong tenant.
+  if (requested && !actor.memberships.some((membership) => membership.organizationId === requested)) {
+    error(reply, 403, 'ORGANIZATION_FORBIDDEN', 'You are not a member of the selected practice.');
+    return null;
+  }
+  const organizationId = requested ?? actor.organizationId;
   if (!organizationId) {
     error(reply, 400, 'ORGANIZATION_REQUIRED', 'Select a practice first.');
     return null;
@@ -320,9 +457,13 @@ function hasPracticeWideClientAccess(actor: Actor, organizationId: string) {
   return role === 'practice_owner' || role === 'practice_admin';
 }
 
+function canViewClient(scoped: { actor: Actor; organizationId: string }, client: ClientRecord | null): client is ClientRecord {
+  return !!client && (hasPracticeWideClientAccess(scoped.actor, scoped.organizationId) || client.assignedPractitioners.some((assignment) => assignment.userId === scoped.actor.user.id));
+}
+
 async function requireClientAccess(store: AppStore, scoped: { actor: Actor; organizationId: string }, reply: FastifyReply, clientId: string) {
   const client = await store.getClient(scoped.organizationId, clientId);
-  if (!client || (!hasPracticeWideClientAccess(scoped.actor, scoped.organizationId) && !client.assignedPractitioners.some((assignment) => assignment.userId === scoped.actor.user.id))) {
+  if (!canViewClient(scoped, client)) {
     error(reply, 404, 'CLIENT_NOT_FOUND', 'Client was not found.');
     return null;
   }
@@ -344,6 +485,12 @@ export async function buildApp(store: AppStore = createStore()) {
     credentials: true,
   });
   await store.ensureDevelopmentSeed();
+
+  app.addHook('onRequest', async (request) => {
+    if (request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'OPTIONS') {
+      actorCacheFor(store).clear();
+    }
+  });
 
   app.addHook('onClose', async () => {
     await store.close();
@@ -483,13 +630,21 @@ export async function buildApp(store: AppStore = createStore()) {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
     const rows = (await store.listClients(scoped.organizationId)).filter((client) => hasPracticeWideClientAccess(scoped.actor, scoped.organizationId) || client.assignedPractitioners.some((assignment) => assignment.userId === scoped.actor.user.id));
-    return { data: await Promise.all(rows.map(async (client) => toClientSummary(client, (await store.getProfile(scoped.organizationId, client.id)) ?? emptyProfile()))) };
+    const profiles = await store.getProfiles(scoped.organizationId, rows.map((client) => client.id));
+    return { data: rows.map((client) => toClientSummary(client, profiles.get(client.id) ?? emptyProfile())) };
   });
 
   app.get('/api/v1/client-drafts', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    return { data: await store.listClientDrafts(scoped.organizationId) };
+    const drafts = await store.listClientDrafts(scoped.organizationId);
+    if (hasPracticeWideClientAccess(scoped.actor, scoped.organizationId)) return { data: drafts };
+    // A draft linked to a household is only listed to advisers assigned to it.
+    // Unlinked drafts are practice-level intake records with no household yet.
+    const visible = await Promise.all(drafts.map(async (draft) => (
+      !draft.clientId || canViewClient(scoped, await store.getClient(scoped.organizationId, draft.clientId)) ? draft : null
+    )));
+    return { data: visible.filter((draft) => draft !== null) };
   });
 
   app.post('/api/v1/client-drafts', async (request, reply) => {
@@ -504,7 +659,7 @@ export async function buildApp(store: AppStore = createStore()) {
   app.patch('/api/v1/client-drafts/:draftId', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped || !requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-    const { draftId } = z.object({ draftId: z.string().uuid() }).parse(request.params);
+    const { draftId } = parseIds(z.object({ draftId: idParam }), request.params);
     const body = z.object({ name: z.string().trim().min(1).optional(), data: z.record(z.string(), z.unknown()).optional(), status: z.enum(['active', 'archived']).optional() }).parse(request.body);
     const draft = await store.updateClientDraft(scoped.organizationId, draftId, body);
     if (!draft) return error(reply, 404, 'CLIENT_DRAFT_NOT_FOUND', 'Client draft was not found.');
@@ -524,7 +679,7 @@ export async function buildApp(store: AppStore = createStore()) {
   app.get('/api/v1/clients/:clientId', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     const client = await requireClientAccess(store, scoped, reply, clientId);
     if (!client) return;
     return toClientSummary(client, (await store.getProfile(scoped.organizationId, client.id)) ?? emptyProfile());
@@ -533,9 +688,10 @@ export async function buildApp(store: AppStore = createStore()) {
   app.patch('/api/v1/clients/:clientId', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     if (!await requireClientAccess(store, scoped, reply, clientId)) return;
-    const body = z.object({ firstName: z.string().trim().optional(), lastName: z.string().trim().optional(), preferredName: z.string().trim().nullable().optional(), email: z.string().email().nullable().optional(), phone: z.string().trim().nullable().optional(), dateOfBirth: z.string().nullable().optional(), maritalStatus: z.string().nullable().optional(), notes: z.string().nullable().optional() }).parse(request.body);
+    const body = z.object({ firstName: z.string().trim().min(1).optional(), lastName: z.string().trim().min(1).optional(), preferredName: z.string().trim().nullable().optional(), email: z.string().email().nullable().optional(), phone: z.string().trim().nullable().optional(), dateOfBirth: z.string().nullable().optional(), maritalStatus: z.string().nullable().optional(), notes: z.string().nullable().optional() }).parse(request.body);
     const client = await store.updateClient(scoped.organizationId, clientId, body);
     if (!client) return error(reply, 404, 'CLIENT_NOT_FOUND', 'Client was not found.');
     return toClientSummary(client, (await store.getProfile(scoped.organizationId, client.id)) ?? emptyProfile());
@@ -544,17 +700,40 @@ export async function buildApp(store: AppStore = createStore()) {
   app.get('/api/v1/clients/:clientId/profile', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     if (!await requireClientAccess(store, scoped, reply, clientId)) return;
     const profile = await store.getProfile(scoped.organizationId, clientId);
     if (!profile) return error(reply, 404, 'CLIENT_NOT_FOUND', 'Client was not found.');
     return { ...profile, netWorth: sumAmount(profile.assets) - sumAmount(profile.liabilities), totals: { assets: sumAmount(profile.assets), liabilities: sumAmount(profile.liabilities) } };
   });
 
+  // Everything needed to open a household in one request: the record, its
+  // financial profile, its current plan (with versions) and the shared risk
+  // profile. Switching households used to cost five sequential-ish requests.
+  app.get('/api/v1/clients/:clientId/workspace', async (request, reply) => {
+    const scoped = await requireOrganization(store, request, reply);
+    if (!scoped) return;
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
+    const client = await requireClientAccess(store, scoped, reply, clientId);
+    if (!client) return;
+    const [profile, plans, riskProfile] = await Promise.all([
+      store.getProfile(scoped.organizationId, clientId),
+      store.listPlans(scoped.organizationId, clientId),
+      store.getClientRiskProfile(scoped.organizationId, clientId),
+    ]);
+    if (!profile) return error(reply, 404, 'CLIENT_NOT_FOUND', 'Client was not found.');
+    return {
+      client: toClientSummary(client, profile),
+      profile: { ...profile, netWorth: sumAmount(profile.assets) - sumAmount(profile.liabilities), totals: { assets: sumAmount(profile.assets), liabilities: sumAmount(profile.liabilities) } },
+      plan: plans[0] ? planResponse(plans[0]) : null,
+      riskProfile: riskProfile ? sharedRiskProfileResponse(riskProfile) : { data: null },
+    };
+  });
+
   app.get('/api/v1/clients/:clientId/risk-profile', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     if (!await requireClientAccess(store, scoped, reply, clientId)) return;
     const profile = await store.getClientRiskProfile(scoped.organizationId, clientId);
     return profile ? sharedRiskProfileResponse(profile) : { data: null };
@@ -564,7 +743,7 @@ export async function buildApp(store: AppStore = createStore()) {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
     if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     if (!await requireClientAccess(store, scoped, reply, clientId)) return;
     const body = z.object({
       answers: z.record(z.string(), z.number().int().min(1).max(10)),
@@ -600,7 +779,7 @@ export async function buildApp(store: AppStore = createStore()) {
   app.get('/api/v1/clients/:clientId/risk-profile/history', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     if (!await requireClientAccess(store, scoped, reply, clientId)) return;
     return { data: await store.listClientRiskProfileVersions(scoped.organizationId, clientId) };
   });
@@ -609,7 +788,7 @@ export async function buildApp(store: AppStore = createStore()) {
     app.post(`/api/v1/clients/:clientId/risk-profile/${workflowStatus}`, async (request, reply) => {
       const scoped = await requireOrganization(store, request, reply);
       if (!scoped || !requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-      const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+      const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
       if (!await requireClientAccess(store, scoped, reply, clientId)) return;
       const existing = await store.getClientRiskProfile(scoped.organizationId, clientId);
       if (!existing) return error(reply, 404, 'RISK_PROFILE_NOT_FOUND', 'There is no risk profile to review.');
@@ -635,7 +814,7 @@ export async function buildApp(store: AppStore = createStore()) {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
     if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     if (!await requireClientAccess(store, scoped, reply, clientId)) return;
     const profile = await store.getClientRiskProfile(scoped.organizationId, clientId);
     if (!profile || Object.keys(profile.answers).length === 0) return error(reply, 404, 'RISK_PROFILE_NOT_FOUND', 'There is no risk profile to export for this household.');
@@ -653,7 +832,7 @@ export async function buildApp(store: AppStore = createStore()) {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
     if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     if (!await requireClientAccess(store, scoped, reply, clientId)) return;
     const { exportCode } = z.object({ exportCode: z.string().trim().min(40).max(10_000) }).parse(request.body);
     const portableProfile = readPortableRiskProfile(exportCode);
@@ -673,9 +852,9 @@ export async function buildApp(store: AppStore = createStore()) {
       const scoped = await requireOrganization(store, request, reply);
       if (!scoped) return;
       if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-      const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+      const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
       if (!await requireClientAccess(store, scoped, reply, clientId)) return;
-      const record = await store.createResource(scoped.organizationId, clientId, resource, request.body as Record<string, unknown>);
+      const record = await store.createResource(scoped.organizationId, clientId, resource, RESOURCE_SCHEMAS[resource].create.parse(request.body));
       if (!record) return error(reply, 404, 'CLIENT_NOT_FOUND', 'Client was not found.');
       await audit(store, scoped.actor, scoped.organizationId, `financial_resource.${resource}.created`, 'financial_resource', String(record.id), { clientId });
       return reply.status(201).send(record);
@@ -685,9 +864,9 @@ export async function buildApp(store: AppStore = createStore()) {
       const scoped = await requireOrganization(store, request, reply);
       if (!scoped) return;
       if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-      const params = z.object({ clientId: z.string(), id: z.string() }).parse(request.params);
+      const params = parseIds(z.object({ clientId: idParam, id: idParam }), request.params);
       if (!await requireClientAccess(store, scoped, reply, params.clientId)) return;
-      const record = await store.updateResource(scoped.organizationId, params.clientId, resource, params.id, request.body as Record<string, unknown>);
+      const record = await store.updateResource(scoped.organizationId, params.clientId, resource, params.id, RESOURCE_SCHEMAS[resource].patch.parse(request.body));
       if (!record) return error(reply, 404, 'RESOURCE_NOT_FOUND', 'Resource was not found.');
       await audit(store, scoped.actor, scoped.organizationId, `financial_resource.${resource}.updated`, 'financial_resource', params.id, { clientId: params.clientId });
       return record;
@@ -699,7 +878,7 @@ export async function buildApp(store: AppStore = createStore()) {
       const scoped = await requireOrganization(store, request, reply);
       if (!scoped) return;
       if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-      const params = z.object({ clientId: z.string(), id: z.string() }).parse(request.params);
+      const params = parseIds(z.object({ clientId: idParam, id: idParam }), request.params);
       if (!await requireClientAccess(store, scoped, reply, params.clientId)) return;
       const record = await store.archiveResource(scoped.organizationId, params.clientId, resource, params.id);
       if (!record) return error(reply, 404, 'RESOURCE_NOT_FOUND', 'Resource was not found.');
@@ -711,7 +890,7 @@ export async function buildApp(store: AppStore = createStore()) {
   app.get('/api/v1/clients/:clientId/plans', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     if (!await requireClientAccess(store, scoped, reply, clientId)) return;
     const rows = await store.listPlans(scoped.organizationId, clientId);
     return { data: rows.map((plan) => ({ id: plan.id, clientId: plan.clientId, name: plan.name, status: plan.status })) };
@@ -720,7 +899,7 @@ export async function buildApp(store: AppStore = createStore()) {
   app.get('/api/v1/clients/:clientId/risk-assessments', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     if (!await requireClientAccess(store, scoped, reply, clientId)) return;
     const assessments = await store.listRiskAssessments(scoped.organizationId, clientId);
     return { data: assessments.map((assessment) => publicRiskAssessmentResponse(assessment)) };
@@ -769,7 +948,7 @@ export async function buildApp(store: AppStore = createStore()) {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
     if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     if (!await requireClientAccess(store, scoped, reply, clientId)) return;
     const body = z.object({
       recipientName: z.string().trim().min(1).max(120).optional(),
@@ -807,7 +986,7 @@ export async function buildApp(store: AppStore = createStore()) {
     app.post(`/api/v1/clients/:clientId/risk-assessments/:assessmentId/${action}`, async (request, reply) => {
       const scoped = await requireOrganization(store, request, reply);
       if (!scoped || !requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-      const { clientId, assessmentId } = z.object({ clientId: z.string(), assessmentId: z.string() }).parse(request.params);
+      const { clientId, assessmentId } = parseIds(z.object({ clientId: idParam, assessmentId: idParam }), request.params);
       if (!await requireClientAccess(store, scoped, reply, clientId)) return;
       const assessment = await store.updateRiskAssessmentLifecycle(scoped.organizationId, assessmentId, action);
       if (!assessment || assessment.clientId !== clientId) return error(reply, 404, 'RISK_ASSESSMENT_NOT_FOUND', 'This risk questionnaire is not available.');
@@ -827,7 +1006,7 @@ export async function buildApp(store: AppStore = createStore()) {
   app.get('/api/v1/reports', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const query = z.object({ clientId: z.string().optional() }).parse(request.query);
+    const query = parseIds(z.object({ clientId: idParam.optional() }), request.query);
     if (query.clientId && !await requireClientAccess(store, scoped, reply, query.clientId)) return;
     const reports = await store.listReports(scoped.organizationId, query.clientId);
     if (hasPracticeWideClientAccess(scoped.actor, scoped.organizationId)) return { data: reports };
@@ -839,14 +1018,45 @@ export async function buildApp(store: AppStore = createStore()) {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
     const query = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) }).parse(request.query ?? {});
-    return { data: await store.listAuditEvents(scoped.organizationId, query.limit) };
+    if (hasPracticeWideClientAccess(scoped.actor, scoped.organizationId)) {
+      return { data: await store.listAuditEvents(scoped.organizationId, query.limit) };
+    }
+    // Other roles only see events for households they are assigned to. An
+    // event is tied to a household by its clientId, its client subject, or
+    // its plan; events with no household (practice admin activity) are hidden.
+    const events = await store.listAuditEvents(scoped.organizationId, 1000);
+    const clientVisibility = new Map<string, Promise<boolean>>();
+    const planClient = new Map<string, Promise<string | null>>();
+    const canSee = (clientId: string) => {
+      if (!clientVisibility.has(clientId)) {
+        clientVisibility.set(clientId, UUID_PATTERN.test(clientId)
+          ? store.getClient(scoped.organizationId, clientId).then((client) => canViewClient(scoped, client))
+          : Promise.resolve(false));
+      }
+      return clientVisibility.get(clientId)!;
+    };
+    const clientForPlan = (planId: string) => {
+      if (!planClient.has(planId)) {
+        planClient.set(planId, UUID_PATTERN.test(planId)
+          ? store.getPlan(scoped.organizationId, planId).then((plan) => plan?.clientId ?? null)
+          : Promise.resolve(null));
+      }
+      return planClient.get(planId)!;
+    };
+    const visible = await Promise.all(events.map(async (event) => {
+      const metadata = event.metadata ?? {};
+      let clientId = typeof metadata.clientId === 'string' ? metadata.clientId : event.subjectType === 'client' ? event.subjectId : null;
+      if (!clientId && typeof metadata.planId === 'string') clientId = await clientForPlan(metadata.planId);
+      return clientId && await canSee(clientId) ? event : null;
+    }));
+    return { data: visible.filter((event) => event !== null).slice(0, query.limit) };
   });
 
   app.post('/api/v1/clients/:clientId/reports', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
     if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     if (!await requireClientAccess(store, scoped, reply, clientId)) return;
     const body = z.object({
       kind: z.enum(['plan-report', 'dossier']).default('dossier'),
@@ -862,9 +1072,10 @@ export async function buildApp(store: AppStore = createStore()) {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
     if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-    const { reportId } = z.object({ reportId: z.string() }).parse(request.params);
+    const { reportId } = parseIds(z.object({ reportId: idParam }), request.params);
     const existing = (await store.listReports(scoped.organizationId)).find((item) => item.id === reportId);
-    if (!existing || !await requireClientAccess(store, scoped, reply, existing.clientId)) return;
+    if (!existing) return error(reply, 404, 'REPORT_NOT_FOUND', 'Report was not found.');
+    if (!await requireClientAccess(store, scoped, reply, existing.clientId)) return;
     const body = z.object({ status: z.enum(['draft', 'review', 'approved', 'archived']) }).parse(request.body);
     const report = await store.updateReportStatus(scoped.organizationId, reportId, body.status);
     if (!report) return error(reply, 404, 'REPORT_NOT_FOUND', 'Report was not found.');
@@ -875,9 +1086,10 @@ export async function buildApp(store: AppStore = createStore()) {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
     if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-    const { reportId } = z.object({ reportId: z.string() }).parse(request.params);
+    const { reportId } = parseIds(z.object({ reportId: idParam }), request.params);
     const existing = (await store.listReports(scoped.organizationId)).find((item) => item.id === reportId);
-    if (!existing || !await requireClientAccess(store, scoped, reply, existing.clientId)) return;
+    if (!existing) return error(reply, 404, 'REPORT_NOT_FOUND', 'Report was not found.');
+    if (!await requireClientAccess(store, scoped, reply, existing.clientId)) return;
     const report = await store.updateReportStatus(scoped.organizationId, reportId, 'archived');
     if (!report) return error(reply, 404, 'REPORT_NOT_FOUND', 'Report was not found.');
     return report;
@@ -886,7 +1098,7 @@ export async function buildApp(store: AppStore = createStore()) {
   app.get('/api/v1/reports/:reportId/download-url', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { reportId } = z.object({ reportId: z.string() }).parse(request.params);
+    const { reportId } = parseIds(z.object({ reportId: idParam }), request.params);
     const report = (await store.listReports(scoped.organizationId)).find((item) => item.id === reportId);
     if (!report) return error(reply, 404, 'REPORT_NOT_FOUND', 'Report was not found.');
     if (!await requireClientAccess(store, scoped, reply, report.clientId)) return;
@@ -900,7 +1112,7 @@ export async function buildApp(store: AppStore = createStore()) {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
     if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     if (!await requireClientAccess(store, scoped, reply, clientId)) return;
     const body = z.object({ name: z.string().trim().min(1).default('New Financial Plan') }).parse(request.body ?? {});
     const plan = await store.createPlan(scoped.organizationId, clientId, body.name);
@@ -912,7 +1124,7 @@ export async function buildApp(store: AppStore = createStore()) {
   app.get('/api/v1/plans/:planId', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { planId } = z.object({ planId: z.string() }).parse(request.params);
+    const { planId } = parseIds(z.object({ planId: idParam }), request.params);
     const plan = await requirePlanAccess(store, scoped, reply, planId);
     if (!plan) return;
     return planResponse(plan);
@@ -921,7 +1133,7 @@ export async function buildApp(store: AppStore = createStore()) {
   app.patch('/api/v1/plans/:planId', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { planId } = z.object({ planId: z.string() }).parse(request.params);
+    const { planId } = parseIds(z.object({ planId: idParam }), request.params);
     if (!await requirePlanAccess(store, scoped, reply, planId)) return;
     if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
     const body = z.object({ name: z.string().trim().min(1).optional(), status: z.enum(['draft', 'active', 'archived']).optional() }).parse(request.body);
@@ -934,7 +1146,7 @@ export async function buildApp(store: AppStore = createStore()) {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
     if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
-    const { planId } = z.object({ planId: z.string() }).parse(request.params);
+    const { planId } = parseIds(z.object({ planId: idParam }), request.params);
     if (!await requirePlanAccess(store, scoped, reply, planId)) return;
     const plan = await store.updatePlan(scoped.organizationId, planId, { status: 'archived' });
     if (!plan) return error(reply, 404, 'PLAN_NOT_FOUND', 'Plan was not found.');
@@ -944,7 +1156,7 @@ export async function buildApp(store: AppStore = createStore()) {
   app.post('/api/v1/plans/:planId/versions', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { planId } = z.object({ planId: z.string() }).parse(request.params);
+    const { planId } = parseIds(z.object({ planId: idParam }), request.params);
     if (!await requirePlanAccess(store, scoped, reply, planId)) return;
     if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
     const body = z.object({ inputSnapshot: z.record(z.string(), z.unknown()).default({}), assumptionsSnapshot: z.record(z.string(), z.unknown()).default({}) }).parse(request.body ?? {});
@@ -957,7 +1169,9 @@ export async function buildApp(store: AppStore = createStore()) {
   app.post('/api/v1/plans/:planId/calculate', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { planId } = z.object({ planId: z.string() }).parse(request.params);
+    // A calculation persists a run and an audit row, so it is a write.
+    if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
+    const { planId } = parseIds(z.object({ planId: idParam }), request.params);
     const plan = await requirePlanAccess(store, scoped, reply, planId);
     if (!plan) return;
     const profile = (await store.getProfile(scoped.organizationId, plan.clientId)) ?? emptyProfile();
@@ -985,7 +1199,7 @@ export async function buildApp(store: AppStore = createStore()) {
   app.get('/api/v1/plans/:planId/calculations/latest', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { planId } = z.object({ planId: z.string() }).parse(request.params);
+    const { planId } = parseIds(z.object({ planId: idParam }), request.params);
     const plan = await requirePlanAccess(store, scoped, reply, planId);
     if (!plan) return;
     const calculationRun = await store.getLatestCalculationRun(scoped.organizationId, planId);
@@ -996,7 +1210,7 @@ export async function buildApp(store: AppStore = createStore()) {
   app.get('/api/v1/clients/:clientId/export', async (request, reply) => {
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
-    const { clientId } = z.object({ clientId: z.string() }).parse(request.params);
+    const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     const client = await requireClientAccess(store, scoped, reply, clientId);
     if (!client) return;
     const profile = (await store.getProfile(scoped.organizationId, clientId)) ?? emptyProfile();
@@ -1027,6 +1241,7 @@ export async function buildApp(store: AppStore = createStore()) {
     if (!scoped) return;
     if (!requireTeamAccess(reply, scoped.actor, scoped.organizationId)) return;
     const { id } = z.object({ id: z.string() }).parse(request.params);
+    if (!UUID_PATTERN.test(id)) return error(reply, 404, 'INVITATION_NOT_FOUND', 'Invitation was not found.');
     const revoked = await store.revokeInvitation(scoped.organizationId, id);
     if (!revoked) return error(reply, 404, 'INVITATION_NOT_FOUND', 'Invitation was not found.');
     return { ok: true };
@@ -1035,6 +1250,18 @@ export async function buildApp(store: AppStore = createStore()) {
   app.setErrorHandler((err, _request, reply) => {
     if (err instanceof z.ZodError) {
       error(reply, 400, 'VALIDATION_ERROR', err.issues[0]?.message ?? 'Request body is invalid.');
+      return;
+    }
+    if (err instanceof RecordNotFoundError) {
+      error(reply, 404, err.code, err.message);
+      return;
+    }
+    // Client errors raised by Fastify itself (malformed or empty JSON, payload
+    // too large, unsupported media type) keep their own 4xx status.
+    const statusCode = (err as { statusCode?: unknown }).statusCode;
+    if (typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500) {
+      const code = (err as { code?: unknown }).code;
+      error(reply, statusCode, typeof code === 'string' ? code : 'BAD_REQUEST', (err as Error).message || 'The request could not be processed.');
       return;
     }
     app.log.error(err);

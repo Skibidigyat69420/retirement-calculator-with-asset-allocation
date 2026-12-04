@@ -11,7 +11,6 @@ import {
   AlertCircle,
   Trash2,
   Plus,
-  RotateCcw,
   Eraser,
   Link2,
   Unlink,
@@ -33,7 +32,7 @@ import type { AssetCategory, GoalPriority, ClientProfile, MasterPlanInputs } fro
 import {
   categoryLabels,
   blankState,
-  defaultState,
+  standardPolicyState,
   generateIPSMarkdown,
   parseIPSMarkdown,
   type IPSAsset,
@@ -61,7 +60,7 @@ type IPSAction =
 function ipsReducer(state: IPSState, action: IPSAction): IPSState {
   switch (action.type) {
     case 'reset':
-      return action.payload ? { ...action.payload } : defaultState();
+      return action.payload ? { ...action.payload } : blankState();
     case 'updateClient':
       return { ...state, client: { ...state.client, ...action.payload } };
     case 'updateField':
@@ -141,7 +140,7 @@ function loadPersistedState(): IPSState | null {
 export const IPSTemplate = () => {
   const [searchParams] = useSearchParams();
   const startIndependent = searchParams.get('mode') === 'independent';
-  const [state, dispatch] = useReducer(ipsReducer, undefined, () => startIndependent ? blankState() : loadPersistedState() || defaultState());
+  const [state, dispatch] = useReducer(ipsReducer, undefined, () => startIndependent ? blankState() : loadPersistedState() || standardPolicyState());
   const baseId = useId();
   const fieldId = (name: string) => `${baseId}-${name}`;
 
@@ -1291,14 +1290,6 @@ export const IPSTemplate = () => {
             <Button
               variant="ghost"
               size="sm"
-              className="flex-1 text-xs text-ink-soft hover:text-ink"
-              onClick={() => dispatch({ type: 'reset', payload: defaultState() })}
-            >
-              <RotateCcw size={13} className="mr-1" /> Load Sample
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
               className="flex-1 text-xs text-negative hover:text-negative hover:bg-negative-soft"
               onClick={() => dispatch({ type: 'reset', payload: blankState() })}
             >
@@ -1633,7 +1624,7 @@ export const IPSTemplate = () => {
                     {(Object.keys(categoryLabels) as AssetCategory[]).map((assetClass) => {
                       const sleeves = effectiveState.sleeves?.filter((sleeve) => sleeve.assetClass === assetClass) || [];
                       if (!sleeves.length) return null;
-                      return <div key={assetClass} className="p-3 space-y-2"><div className="text-[10px] uppercase tracking-wide text-accent font-semibold">{categoryLabels[assetClass]} · {effectiveAllocation[assetClass]}%</div>{sleeves.map((sleeve) => <div key={sleeve.id} className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-0.5"><span className="text-xs font-medium text-ink">{sleeve.category}</span><span className="font-mono text-xs text-ink">{sleeve.target}%</span><span className="col-span-2 text-[10px] text-muted leading-relaxed">{sleeve.purpose || 'Policy category'}</span></div>)}</div>;
+                      return <div key={assetClass} className="p-3 space-y-2"><div className="text-[10px] text-accent font-semibold">{categoryLabels[assetClass]} · {effectiveAllocation[assetClass]}%</div>{sleeves.map((sleeve) => <div key={sleeve.id} className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-0.5"><span className="text-xs font-medium text-ink">{sleeve.category}</span><span className="font-mono text-xs text-ink">{sleeve.target}%</span><span className="col-span-2 text-[10px] text-muted leading-relaxed">{sleeve.purpose || 'Policy category'}</span></div>)}</div>;
                     })}
                   </div>
                 </div>

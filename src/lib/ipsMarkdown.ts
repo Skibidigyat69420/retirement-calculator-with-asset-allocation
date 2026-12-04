@@ -57,55 +57,20 @@ export const categoryLabels: Record<AssetCategory, string> = {
   other: 'Other',
 };
 
-export function defaultState(): IPSState {
+/**
+ * A blank IPS carrying the practice's standard policy wording. Every
+ * client-specific field (name, ages, allocation, goals, holdings) is empty
+ * and is filled from the household's plan or by the adviser.
+ */
+export function standardPolicyState(): IPSState {
   return {
-    client: {
-      name: 'Vikram & Ananya Sharma',
-      advisor: 'SoundThesis Capital',
-      reviewDate: new Date().toISOString().split('T')[0],
-      currentAge: 38,
-      retirementAge: 60,
-      lifeExpectancy: 90,
-      inflation: 6,
-    },
+    ...blankState(),
     returnObjective:
       'Achieve long-term compounding above inflation to fully fund lifetime liabilities, maintain retirement cash flow stability, and preserve real generational purchasing power across economic regimes.',
-    riskTolerance: 'moderate',
-    maxDrawdown: 15,
-    allocation: {
-      equity: 50,
-      debt: 30,
-      gold: 10,
-      realestate: 0,
-      liquid: 5,
-      other: 5,
-    },
-    currentAllocation: {
-      equity: 52.6,
-      debt: 31.6,
-      gold: 10.5,
-      realestate: 0,
-      liquid: 5.3,
-      other: 0,
-    },
-    baseCurrency: 'INR',
-    foreignExposure: 15,
     hedgePolicy:
       'Domestic currency baseline. International allocations remain unhedged for natural diversification benefit unless tactical foreign exchange volatility breaches predefined risk thresholds.',
     implementationReview:
       'Formal portfolio rebalancing is reviewed quarterly and executed whenever any strategic asset class breaches a ±5.0% absolute corridor drift. Full fiduciary review is conducted annually or immediately upon material changes in family circumstances, tax law, or liquidity requirements.',
-    goals: [
-      { id: 'g1', name: 'Retirement Corpus & Core Annuity', priority: 'essential', yearsToGoal: 22, targetAmount: 10_000_000 },
-      { id: 'g2', name: 'Children Higher Education Trust', priority: 'important', yearsToGoal: 12, targetAmount: 3_000_000 },
-    ],
-    assets: [
-      { id: 'a1', name: 'Broad Market Equity Index Funds', category: 'equity', value: 2_500_000 },
-      { id: 'a2', name: 'Target Maturity G-Sec Bond Portfolio', category: 'debt', value: 1_500_000 },
-      { id: 'a3', name: 'Sovereign Gold Bonds / Commodities (SGB)', category: 'gold', value: 500_000 },
-      { id: 'a4', name: 'Treasury Bills & Overnight Liquid Fund', category: 'liquid', value: 250_000 },
-    ],
-    notes:
-      'Client maintains a strong preference for low-cost passive index replication in equities, sovereign-backed instruments for liability hedging, and strict tax-loss harvesting discipline.',
   };
 }
 
@@ -253,7 +218,7 @@ ${state.policyConstraints || state.notes || 'No specific restrictions or covenan
 }
 
 export function parseIPSMarkdown(md: string): IPSState {
-  const next = defaultState();
+  const next = standardPolicyState();
   const field = (label: string) => {
     const m = md.match(new RegExp(`^\\s*-\\s*\\*\\*${label}:\\*\\*\\s*(.+)$`, 'm'));
     return m ? m[1].trim() : null;

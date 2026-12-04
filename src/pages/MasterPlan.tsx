@@ -277,7 +277,7 @@ export const MasterPlan = ({ defaultStep = 'profile' }: { defaultStep?: string }
             {/* Live Presentation Currency Selector */}
             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-border bg-surface text-xs shadow-xs" title="Presentation Currency (converts all plan outputs live)">
               <Globe size={13} className="text-accent shrink-0" aria-hidden="true" />
-              <label htmlFor="master-plan-currency-select" className="text-[10px] font-mono uppercase tracking-wider text-muted font-medium">Currency</label>
+              <label htmlFor="master-plan-currency-select" className="text-[10px] font-mono text-muted font-medium">Currency</label>
               <select
                 id="master-plan-currency-select"
                 value={inputs.reportingCurrency || 'INR'}

@@ -238,9 +238,9 @@ export const ProfileStep = ({
     <div>
       <div className="py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60 mb-6">
         <div>
-          <h2 className="text-lg font-semibold text-ink">Client Identity & Household Structure</h2>
+          <h2 className="text-lg font-semibold text-ink">Client and household</h2>
           <p className="text-xs text-muted max-w-prose mt-0.5">
-            Capture family members, timeline horizon, cash inflows, and insurance protection.
+            Who the plan is for, their time horizon, income and cover.
           </p>
         </div>
         <div className="w-full sm:w-48 shrink-0" aria-label={`${completion}% profile captured`}>
@@ -285,7 +285,7 @@ export const ProfileStep = ({
           </label>
           <label className="identity-sheet-cell">
             <span>PAN / tax ID</span>
-            <input data-identity-cell className="identity-sheet-control font-mono uppercase" value={inputs.client?.pan || ''} onChange={(e) => updateClient({ pan: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="ABCDE1234F" maxLength={10} autoCapitalize="characters" autoComplete="off" spellCheck={false} />
+            <input data-identity-cell className="identity-sheet-control font-mono" value={inputs.client?.pan || ''} onChange={(e) => updateClient({ pan: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="ABCDE1234F" maxLength={10} autoCapitalize="characters" autoComplete="off" spellCheck={false} />
           </label>
           <label className="identity-sheet-cell">
             <span>Country</span>

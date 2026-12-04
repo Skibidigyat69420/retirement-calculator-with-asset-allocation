@@ -144,8 +144,8 @@ export const Allocation = () => {
   return (
     <div className="space-y-8 pb-8">
       <PageHeader
-        title="Strategic Asset Allocation & Rebalancing"
-        description="Current holdings versus strategic policy target, projected glide path, rebalancing tickets, and portfolio governance."
+        title="Allocation"
+        description="Current holdings against the policy target, the glide path, and the trades needed to rebalance."
       />
 
       {hasPortfolio && maxDrift > 10 && (

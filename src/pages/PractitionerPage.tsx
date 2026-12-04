@@ -67,7 +67,7 @@ export function PractitionerPage() {
   useEffect(() => { if (ready) void loadClients(); }, [ready, loadClients]);
 
   const filtered = useMemo(() => clients.filter((client) => client.name.toLowerCase().includes(query.toLowerCase()) || client.assignedPractitioners.some((advisor) => advisor.fullName?.toLowerCase().includes(query.toLowerCase()))), [clients, query]);
-  const attentionCount = useMemo(() => clients.filter((client) => client.status && client.status !== 'Active').length, [clients]);
+  const attentionCount = useMemo(() => clients.filter((client) => client.status && client.status.toLowerCase() !== 'active').length, [clients]);
   const selected = clients.find((client) => client.id === selectedId) ?? filtered[0] ?? null;
 
   const handleExport = async (client: ClientSummary) => {
@@ -129,8 +129,7 @@ export function PractitionerPage() {
     <div className="directory-page">
       <header className="directory-hero">
         <div>
-          <div className="eyebrow">Households</div>
-          <h1>Find the relationship that needs you.</h1>
+          <h1>Households</h1>
           <p>{clients.length ? `${clients.length} household${clients.length === 1 ? '' : 's'} in the practice${attentionCount ? ` · ${attentionCount} needing attention` : ''}.` : 'Create a household, then add the facts that make a plan possible.'}</p>
         </div>
         <div className="directory-hero-actions"><button className="directory-icon-button" onClick={() => void loadClients()} aria-label="Refresh households"><RefreshCw size={17} className={loading ? 'animate-spin' : ''} /></button><button className="directory-new-button" onClick={handleAddClient} disabled={loading}><UserPlus size={16} /> Add household</button></div>
@@ -145,7 +144,7 @@ export function PractitionerPage() {
             <div>
               <div className="client-selected-title-row">
                 <h2>{selected.name}</h2>
-                <span className="client-status"><i /> {selected.status || 'Active'}</span>
+                <span className="client-status"><i /> {statusLabel(selected.status)}</span>
               </div>
               <p className="client-selected-advisor">{selected.assignedPractitioners[0]?.fullName ?? 'Lead Adviser'}</p>
             </div>
@@ -204,9 +203,14 @@ export function PractitionerPage() {
 }
 
 function ClientCard({ client, selected, onSelect, onExport, exporting }: { client: ClientSummary; index?: number; selected: boolean; onSelect: () => void; onExport: () => void; exporting: boolean }) {
-  return <article className={`client-card ${selected ? 'selected' : ''}`}><button type="button" className="client-card-select" onClick={onSelect} aria-pressed={selected} aria-label={`Select ${client.name}`}><div className="client-card-top"><span className="client-avatar">{initials(client.name)}</span><span className="client-status"><i /> {client.status || 'Active'}</span></div><h3>{client.name}</h3><p className="client-card-email">{client.assignedPractitioners[0]?.fullName ?? 'Advisor relationship'}</p><div className="client-card-value"><span>Net worth</span><strong>{formatCurrencyCompact(client.financialSummary.netWorth)}</strong></div><div className="client-card-bottom"><span className="client-tag">{client.name.split(' ')[0]} plan</span><ChevronRight size={16} /></div></button><button className="client-card-export" onClick={() => onExport()} disabled={exporting} aria-label={`Export ${client.name}`}><Download size={14} /></button></article>;
+  return <article className={`client-card ${selected ? 'selected' : ''}`}><button type="button" className="client-card-select" onClick={onSelect} aria-pressed={selected} aria-label={`Select ${client.name}`}><div className="client-card-top"><span className="client-avatar">{initials(client.name)}</span><span className="client-status"><i /> {statusLabel(client.status)}</span></div><h3>{client.name}</h3><p className="client-card-email">{client.assignedPractitioners[0]?.fullName ?? 'Advisor relationship'}</p><div className="client-card-value"><span>Net worth</span><strong>{formatCurrencyCompact(client.financialSummary.netWorth)}</strong></div><div className="client-card-bottom"><span className="client-tag">{client.name.split(' ')[0]} plan</span><ChevronRight size={16} /></div></button><button className="client-card-export" onClick={() => onExport()} disabled={exporting} aria-label={`Export ${client.name}`}><Download size={14} /></button></article>;
 }
 
 function ClientRow({ client, selected, onSelect }: { client: ClientSummary; index?: number; selected: boolean; onSelect: () => void }) {
-  return <button className={`client-row ${selected ? 'selected' : ''}`} onClick={onSelect} aria-pressed={selected}><span className="client-row-name"><span className="client-avatar small">{initials(client.name)}</span><span><strong>{client.name}</strong><small>{client.assignedPractitioners[0]?.fullName ?? 'Assigned relationship'}</small></span></span><strong>{formatCurrencyCompact(client.financialSummary.netWorth)}</strong><span>{client.assignedPractitioners[0]?.assignmentRole ?? 'Primary'}</span><span className="client-status"><i /> {client.status || 'Active'}</span><ChevronRight size={16} /></button>;
+  return <button className={`client-row ${selected ? 'selected' : ''}`} onClick={onSelect} aria-pressed={selected}><span className="client-row-name"><span className="client-avatar small">{initials(client.name)}</span><span><strong>{client.name}</strong><small>{client.assignedPractitioners[0]?.fullName ?? 'Assigned relationship'}</small></span></span><strong>{formatCurrencyCompact(client.financialSummary.netWorth)}</strong><span>{statusLabel(client.assignedPractitioners[0]?.assignmentRole ?? 'primary')}</span><span className="client-status"><i /> {statusLabel(client.status)}</span><ChevronRight size={16} /></button>;
+}
+
+function statusLabel(status?: string | null) {
+  const value = status?.trim() || 'active';
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }

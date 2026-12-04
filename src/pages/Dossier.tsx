@@ -32,7 +32,6 @@ export const Dossier = () => {
     riskScore,
     hasRiskAnswers,
     assumptions,
-    loadSampleWorkspace,
     showToast,
   } = useCalculator();
 
@@ -101,7 +100,7 @@ export const Dossier = () => {
 
   const handleExportPdf = () => {
     const previousTitle = document.title;
-    const safeClientName = (inputs.client?.name || 'Sample Client').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
+    const safeClientName = (inputs.client?.name || 'Client').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
     document.title = `${safeClientName}-Wealth-Dossier`;
     const restoreTitle = () => {
       document.title = previousTitle;
@@ -210,10 +209,7 @@ export const Dossier = () => {
         description="Configure the plan — profile, finances and goals — and the comprehensive portfolio dossier will compile here, ready for PDF export."
         action={
           <div className="flex flex-wrap justify-center gap-2">
-            <Button variant="primary" onClick={loadSampleWorkspace}>
-              Load sample dossier
-            </Button>
-            <Button variant="outline" onClick={() => navigate('/master-plan')}>
+            <Button variant="primary" onClick={() => navigate('/master-plan')}>
               Configure a client plan
             </Button>
           </div>
@@ -608,7 +604,7 @@ export const Dossier = () => {
         <WorkflowFooter
           prev={{ path: '/policy', label: 'Policy' }}
           next={{ path: '/overview', label: 'Proceed to Review' }}
-          stepIndicator="Chapter 04 / 05 — Dossier"
+          stepIndicator="Step 4 of 5 · Dossier"
         />
       </div>
     </div>

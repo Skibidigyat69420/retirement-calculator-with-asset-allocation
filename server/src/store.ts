@@ -38,13 +38,14 @@ export interface AppStore {
   addMembership(input: { user: UserRecord; organization: Organization; role: Role }): Promise<Membership>;
   listClients(organizationId: string): Promise<ClientRecord[]>;
   createClient(organizationId: string, actor: UserRecord, input: Partial<ClientRecord> & { firstName: string; lastName: string }): Promise<ClientRecord>;
-  ensureClientDraftSamples(organizationId: string, actorUserId?: string): Promise<void>;
   listClientDrafts(organizationId: string): Promise<ClientDraft[]>;
   createClientDraft(organizationId: string, input: { name: string; data: Record<string, unknown>; isSample?: boolean; sampleKey?: string }): Promise<ClientDraft>;
   updateClientDraft(organizationId: string, id: string, patch: { name?: string; data?: Record<string, unknown>; status?: 'active' | 'archived' }): Promise<ClientDraft | null>;
   getClient(organizationId: string, clientId: string): Promise<ClientRecord | null>;
   updateClient(organizationId: string, clientId: string, patch: Partial<ClientRecord>): Promise<ClientRecord | null>;
   getProfile(organizationId: string, clientId: string): Promise<Profile | null>;
+  /** Profiles of several households in one read, keyed by client id. */
+  getProfiles(organizationId: string, clientIds: string[]): Promise<Map<string, Profile>>;
   createResource(organizationId: string, clientId: string, resource: ResourceType, data: Record<string, unknown>): Promise<Record<string, unknown> | null>;
   updateResource(organizationId: string, clientId: string, resource: ResourceType, id: string, data: Record<string, unknown>): Promise<Record<string, unknown> | null>;
   archiveResource(organizationId: string, clientId: string, resource: ResourceType, id: string): Promise<Record<string, unknown> | null>;
@@ -106,84 +107,12 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-function defaultClientDrafts(): { name: string; sampleKey: string; data: Record<string, unknown> }[] {
-  const workspace = comprehensiveSampleWorkspace();
-  return [{
-    name: 'Sample Household',
-    sampleKey: 'comprehensive-household',
-    data: {
-      tier: 'Affluent', stage: 'Active Mandate', tags: ['Moderate Household', 'Balanced Plan', 'Dossier Ready'],
-      financialSummary: { netWorth: 6_900_000, investableAssets: 4_500_000, totalAssets: 9_900_000, totalLiabilities: 3_000_000, assetCount: workspace.assets.length },
-      workspace,
-    },
-  }];
-}
-
-function comprehensiveSampleWorkspace(): Record<string, any> {
-  return {
-    client: {
-      name: 'Sample Household', email: 'sample.household@example.com', phone: '+91 98450 12345', advisor: 'SoundThesis Capital', reviewDate: '2026-11-05',
-      address: '42 Palm Grove Road, Indiranagar, Bengaluru 560038', occupation: 'Software Engineer', business: 'Salaried household IT & consulting income; no active business entities', spouse: 'Priya Sharma', healthStatus: 'Good — no chronic conditions across the household',
-      notes: 'Dual-income household with two school-going children and one dependent retired parent. Review allocation annually and rebalance SIPs each April.', maritalStatus: 'Married',
-      familyComposition: 'Self (40), spouse (38), son (13), daughter (10), dependent father (68)', planningPurpose: 'Fund retirement at 60 with children’s education secured, a healthcare buffer and modest legacy.',
-      goalsSummary: 'Retirement corpus, two college education goals, parent healthcare, annual travel and modest family legacy.', insuranceSummary: 'Term cover for both earners, family floater and senior-citizen health policy.',
-      investmentPhilosophy: 'Balanced 50/35/10/5 asset allocation with disciplined rebalancing and no speculative leverage.', adviceRequested: 'Validate retirement glide path, sequence education funding and review protection gaps.',
-      familyMembers: [
-        { id: 'sample-self', name: 'Arjun Sharma', relationship: 'Self', dateOfBirth: '1986-03-15', occupation: 'Software Engineer', status: 'Working', dependent: false, goal: 'Retire at 60' },
-        { id: 'sample-spouse', name: 'Priya Sharma', relationship: 'Spouse', dateOfBirth: '1988-07-22', occupation: 'Architect', status: 'Working', dependent: false, goal: 'Joint retirement planning' },
-        { id: 'sample-son', name: 'Aarav Sharma', relationship: 'Son', dateOfBirth: '2013-01-30', status: 'Education', dependent: true, goal: 'College tuition' },
-        { id: 'sample-daughter', name: 'Ananya Sharma', relationship: 'Daughter', dateOfBirth: '2016-09-12', status: 'Education', dependent: true, goal: 'Graduation fund' },
-        { id: 'sample-parent', name: 'Ramesh Sharma', relationship: 'Father', dateOfBirth: '1958-11-05', occupation: 'Retired Government Officer', status: 'Retired', dependent: true, goal: 'Healthcare buffer' },
-      ],
-      incomeSources: [
-        { id: 'salary-arjun', name: 'Primary Salary', amount: 1_600_000, amountInBaseCurrency: 1_600_000, currency: 'INR', frequency: 'annual', notes: 'Software engineering income' },
-        { id: 'salary-priya', name: 'Spouse Salary', amount: 800_000, amountInBaseCurrency: 800_000, currency: 'INR', frequency: 'annual', notes: 'Architectural consulting income' },
-      ],
-      insurancePolicies: [
-        { id: 'life-arjun', type: 'Life', provider: 'HDFC Life', coverage: '10,000,000', premium: 16_000, premiumFrequency: 'annual', notes: 'Term cover for Arjun' },
-        { id: 'life-priya', type: 'Life', provider: 'ICICI Prudential', coverage: '5,000,000', premium: 10_000, premiumFrequency: 'annual', notes: 'Term cover for Priya' },
-        { id: 'health-family', type: 'Health', provider: 'Star Health', coverage: '1,000,000', premium: 26_000, premiumFrequency: 'annual', notes: 'Family floater' },
-        { id: 'health-parent', type: 'Health', provider: 'Care Health', coverage: '500,000', premium: 32_000, premiumFrequency: 'annual', notes: 'Senior-citizen policy' },
-      ],
-    },
-    currentAge: 40, retirementAge: 60, lifeExpectancy: 82, inflation: 6, annualIncome: 2_400_000, monthlyLivingExpenses: 75_000, monthlyExpenditure: 122_800,
-    assets: [
-      { id: 'home', name: 'Primary Residence (3BHK Apartment)', value: 5_200_000, returnRate: 6.0, category: 'realestate', currency: 'INR', liquidateAtRetirement: false },
-      { id: 'rental-flat', name: 'Modest Studio Investment', value: 1_200_000, returnRate: 6.0, category: 'realestate', currency: 'INR', liquidateAtRetirement: true },
-      { id: 'equity-mf', name: 'Balanced & Large/Mid-Cap Mutual Funds', value: 1_250_000, returnRate: 11.5, category: 'equity', currency: 'INR', liquidateAtRetirement: true },
-      { id: 'us-equity', name: 'Global Index ETF', value: 350_000, returnRate: 10.5, category: 'equity', currency: 'USD', liquidateAtRetirement: true },
-      { id: 'debt', name: 'EPF, PPF and Bank Term Deposits', value: 1_000_000, returnRate: 7.1, category: 'debt', currency: 'INR', liquidateAtRetirement: true },
-      { id: 'gold', name: 'Sovereign Gold Bonds & Gold ETF', value: 450_000, returnRate: 7.0, category: 'gold', currency: 'INR', liquidateAtRetirement: false },
-      { id: 'liquid', name: 'Emergency Fund & Liquid Funds', value: 350_000, returnRate: 5.5, category: 'liquid', currency: 'INR', liquidateAtRetirement: true },
-      { id: 'other', name: 'Gratuity & NPS Tier 1', value: 100_000, returnRate: 8.5, category: 'other', currency: 'INR', liquidateAtRetirement: true },
-    ],
-    liabilities: [
-      { id: 'home-loan', name: 'Home Loan', principal: 2_400_000, rate: 8.5, tenureYears: 12, monthlyPayment: 26_500, includeInExpenses: true, lender: 'State Bank of India' },
-      { id: 'auto-loan', name: 'Auto Loan', principal: 450_000, rate: 8.9, tenureYears: 3, monthlyPayment: 14_300, includeInExpenses: true, lender: 'HDFC Bank' },
-      { id: 'personal-loan', name: 'Personal Loan', principal: 150_000, rate: 11.0, tenureYears: 2, monthlyPayment: 7_000, includeInExpenses: true, lender: 'ICICI Bank' },
-    ],
-    sip: { amount: 35_000, equitySplit: 60, debtSplit: 40, stepUp: 7, equityReturn: 11.5, debtReturn: 7.0 },
-    stp: { active: false, source: 'idle-cash', lumpsum: 200_000, monthlyTransfer: 20_000, liquidReturn: 5.5, equitySplit: 70, debtSplit: 30, liquidCap: 50_000 },
-    swp: { monthlyNeedToday: 70_000, postRetirementReturn: 7.5, taxRate: 10, startAge: 60, endAge: 82 },
-    goals: [
-      { id: 'education-son', name: 'Aarav College Tuition', targetAmount: 1_800_000, yearsToGoal: 7, priority: 'essential', inflation: 8, recurring: false },
-      { id: 'education-daughter', name: 'Ananya Graduation Fund', targetAmount: 1_600_000, yearsToGoal: 10, priority: 'essential', inflation: 8, recurring: false },
-      { id: 'retirement', name: 'Retirement Corpus', targetAmount: 22_000_000, yearsToGoal: 20, priority: 'essential', inflation: 6, recurring: false },
-      { id: 'healthcare', name: 'Parent Healthcare Reserve', targetAmount: 600_000, yearsToGoal: 5, priority: 'important', inflation: 7, recurring: false },
-      { id: 'travel', name: 'Annual Family Vacation', targetAmount: 150_000, yearsToGoal: 1, priority: 'aspirational', inflation: 6, recurring: true },
-      { id: 'legacy', name: 'Family Emergency Legacy', targetAmount: 1_500_000, yearsToGoal: 25, priority: 'aspirational', inflation: 6, recurring: false },
-    ],
-  };
-}
-
-function sampleProfile(data: Record<string, unknown>): Profile {
-  const workspace = (data.workspace && typeof data.workspace === 'object' ? data.workspace : comprehensiveSampleWorkspace()) as Record<string, any>;
-  return {
-    assets: workspace.assets.map((asset: Record<string, unknown>) => ({ name: asset.name, category: asset.category, assetCategory: asset.category, currency: asset.currency, currentValue: asset.value, expectedReturn: asset.returnRate, liquidateAtRetirement: asset.liquidateAtRetirement, status: 'active' })),
-    liabilities: workspace.liabilities.map((liability: Record<string, unknown>) => ({ name: liability.name, outstandingAmount: liability.principal, interestRate: liability.rate, monthlyPayment: liability.monthlyPayment, metadata: { tenureYears: liability.tenureYears, includeInExpenses: liability.includeInExpenses, lender: liability.lender }, status: 'active' })),
-    cashflows: [{ type: 'income', annualAmount: workspace.annualIncome, status: 'active' }, { type: 'expense', monthlyAmount: workspace.monthlyLivingExpenses, status: 'active' }, { type: 'sip', monthlyAmount: workspace.sip.amount, status: 'active' }],
-    goals: workspace.goals.map((goal: Record<string, unknown>) => ({ name: goal.name, targetAmount: goal.targetAmount, yearsToGoal: goal.yearsToGoal, priority: goal.priority, inflationRate: goal.inflation, recurring: goal.recurring, status: 'active' })),
-  };
+// Keys owned by the financial_resources row, never by its JSON data. Stored
+// data (including rows written before request validation existed) must not be
+// able to override them.
+function resourceData(data: Record<string, unknown>): Record<string, unknown> {
+  const { id: _id, status: _status, organizationId: _organizationId, clientId: _clientId, ...rest } = data;
+  return rest;
 }
 
 function clientNameParts(input: Partial<ClientRecord> & { firstName: string; lastName: string }) {
@@ -211,8 +140,6 @@ class MemoryStore implements AppStore {
   private calculationRuns = new Map<string, CalculationRun & { organizationId: string }>();
   private auditEvents: AuditEvent[] = [];
   private clientDrafts = new Map<string, ClientDraft & { organizationId: string }>();
-  private sampleCatalog = new Map<string, ClientDraft>();
-  private sampleWorkspaceClientIds = new Map<string, string>();
   private riskAssessments = new Map<string, RiskAssessment & { tokenHash: string }>();
   private clientRiskProfiles = new Map<string, ClientRiskProfile>();
   private clientRiskProfileVersions = new Map<string, ClientRiskProfileVersion[]>();
@@ -294,35 +221,8 @@ class MemoryStore implements AppStore {
     return client;
   }
 
-  async ensureClientDraftSamples(organizationId: string, actorUserId?: string) {
-    const now = new Date().toISOString();
-    for (const sample of defaultClientDrafts()) {
-      let draft = this.sampleCatalog.get(sample.sampleKey);
-      if (!draft) {
-        draft = { id: randomUUID(), clientId: null, name: sample.name, data: sample.data, isSample: true, sampleKey: sample.sampleKey, status: 'active', createdAt: now, updatedAt: now };
-        this.sampleCatalog.set(sample.sampleKey, draft);
-      }
-      const workspaceKey = `${organizationId}:${draft.id}`;
-      if (this.sampleWorkspaceClientIds.has(workspaceKey)) continue;
-      const workspace = (draft.data.workspace && typeof draft.data.workspace === 'object'
-        ? draft.data.workspace : comprehensiveSampleWorkspace()) as Record<string, any>;
-      const clientProfile = workspace.client as Record<string, unknown>;
-      const client: ClientRecord & { organizationId: string } = {
-        id: randomUUID(), organizationId, householdId: randomUUID(), firstName: 'Sample', lastName: 'Client', preferredName: draft.name,
-        email: String(clientProfile.email || '') || null, phone: String(clientProfile.phone || '') || null, dateOfBirth: null,
-        maritalStatus: String(clientProfile.maritalStatus || '') || null, notes: String(clientProfile.notes || '') || null, status: 'active', assignedPractitioners: actorUserId ? [{ userId: actorUserId, fullName: null, assignmentRole: 'lead' }] : [],
-      };
-      this.clients.set(client.id, client);
-      this.profiles.set(client.id, sampleProfile(draft.data));
-      this.sampleWorkspaceClientIds.set(workspaceKey, client.id);
-    }
-  }
   async listClientDrafts(organizationId: string) {
-    const samples = Array.from(this.sampleCatalog.values())
-      .filter((draft) => draft.status === 'active')
-      .map((draft) => ({ ...draft, clientId: this.sampleWorkspaceClientIds.get(`${organizationId}:${draft.id}`) ?? null }));
-    const custom = Array.from(this.clientDrafts.values()).filter((draft) => draft.organizationId === organizationId && draft.status === 'active');
-    return [...samples, ...custom];
+    return Array.from(this.clientDrafts.values()).filter((draft) => draft.organizationId === organizationId && draft.status === 'active' && !draft.isSample);
   }
   async createClientDraft(organizationId: string, input: { name: string; data: Record<string, unknown>; isSample?: boolean; sampleKey?: string }) {
     const now = new Date().toISOString(); const draft = { id: randomUUID(), organizationId, clientId: null, name: input.name, data: input.data, isSample: input.isSample ?? false, sampleKey: input.sampleKey ?? null, status: 'active' as const, createdAt: now, updatedAt: now };
@@ -350,10 +250,19 @@ class MemoryStore implements AppStore {
     return this.profiles.get(clientId) ?? emptyProfile();
   }
 
+  async getProfiles(organizationId: string, clientIds: string[]) {
+    const profiles = new Map<string, Profile>();
+    for (const id of clientIds) {
+      const profile = await this.getProfile(organizationId, id);
+      if (profile) profiles.set(id, profile);
+    }
+    return profiles;
+  }
+
   async createResource(organizationId: string, clientId: string, resource: ResourceType, data: Record<string, unknown>) {
     const profile = await this.getProfile(organizationId, clientId);
     if (!profile) return null;
-    const record = { id: randomUUID(), status: 'active', ...data };
+    const record = { ...resourceData(data), id: randomUUID(), status: 'active' };
     profile[resource].push(record);
     return record;
   }
@@ -362,12 +271,16 @@ class MemoryStore implements AppStore {
     const profile = await this.getProfile(organizationId, clientId);
     const record = profile?.[resource].find((item) => item.id === id);
     if (!record) return null;
-    Object.assign(record, data);
+    Object.assign(record, resourceData(data));
     return record;
   }
 
   async archiveResource(organizationId: string, clientId: string, resource: ResourceType, id: string) {
-    return this.updateResource(organizationId, clientId, resource, id, { status: 'archived' });
+    const profile = await this.getProfile(organizationId, clientId);
+    const record = profile?.[resource].find((item) => item.id === id);
+    if (!record) return null;
+    record.status = 'archived';
+    return record;
   }
 
   async listPlans(organizationId: string, clientId: string) {
@@ -710,17 +623,6 @@ class PostgresStore implements AppStore {
         values (${orgRows[0].id}, ${userRows[0].id}, 'practice_owner')
         on conflict (organization_id, user_id) do update set status = 'active', role = excluded.role
       `;
-      const clientRows = await tx`
-        insert into clients (id, organization_id, household_id, first_name, last_name, email)
-        values ('00000000-0000-0000-0000-000000000000', ${orgRows[0].id}, '00000000-0000-0000-0000-000000000003', 'Demo', 'Client', 'client@example.com')
-        on conflict (id) do update set organization_id = excluded.organization_id
-        returning id
-      `;
-      await tx`
-        insert into client_assignments (client_id, user_id, assignment_role)
-        values (${clientRows[0].id}, ${userRows[0].id}, 'lead')
-        on conflict do nothing
-      `;
     });
   }
 
@@ -793,7 +695,38 @@ class PostgresStore implements AppStore {
   async listClients(organizationId: string) {
     return this.withOrganization(organizationId, async (query) => {
       const rows = await query`select * from clients where organization_id = ${organizationId} and status = 'active' order by updated_at desc`;
-      return Promise.all(rows.map((row) => this.mapClient(row, query)));
+      if (rows.length === 0) return [];
+      // One query for every household's advisers instead of one per row:
+      // each round trip to the database costs far more than the rows do.
+      const ids = rows.map((row) => row.id as string);
+      const assignments = await query`
+        select ca.client_id, ca.user_id, u.full_name, ca.assignment_role
+        from client_assignments ca
+        join users u on u.id = ca.user_id
+        where ca.client_id in ${query(ids)}
+      `;
+      const byClient = new Map<string, any[]>();
+      for (const assignment of assignments) {
+        const list = byClient.get(assignment.client_id) ?? [];
+        list.push(assignment);
+        byClient.set(assignment.client_id, list);
+      }
+      return rows.map((row) => this.toClientRecord(row, byClient.get(row.id) ?? []));
+    });
+  }
+
+  async getProfiles(organizationId: string, clientIds: string[]) {
+    const profiles = new Map<string, Profile>();
+    if (clientIds.length === 0) return profiles;
+    return this.withOrganization(organizationId, async (query) => {
+      const rows = await query`select id, client_id, resource_type, data, status from financial_resources where organization_id = ${organizationId} and client_id in ${query(clientIds)}`;
+      for (const id of clientIds) profiles.set(id, emptyProfile());
+      for (const row of rows) {
+        const profile = profiles.get(row.client_id);
+        if (!profile) continue;
+        profile[row.resource_type as ResourceType].push({ ...resourceData(this.decryptJson(row.data)), id: row.id, status: row.status });
+      }
+      return profiles;
     });
   }
 
@@ -810,50 +743,9 @@ class PostgresStore implements AppStore {
     });
   }
 
-  async ensureClientDraftSamples(organizationId: string, actorUserId?: string) {
-    await this.withOrganization(organizationId, async (query) => {
-      // Serialise first access for an organisation. The catalog is global, but
-      // the linked test client must remain private to this organisation.
-      await query`select pg_advisory_xact_lock(hashtext(${organizationId}))`;
-      const samples = await query`select id, name, data from sample_draft_catalog where status = 'active' order by created_at asc`;
-      for (const sample of samples) {
-        const existing = await query`select client_id from sample_client_workspaces where organization_id = ${organizationId} and sample_draft_id = ${sample.id} limit 1`;
-        if (existing[0]) {
-          if (actorUserId) await query`insert into client_assignments (client_id, user_id, assignment_role) values (${existing[0].client_id}, ${actorUserId}, 'sample') on conflict do nothing`;
-          continue;
-        }
-
-        const workspace = (sample.data?.workspace && typeof sample.data.workspace === 'object'
-          ? sample.data.workspace : comprehensiveSampleWorkspace()) as Record<string, any>;
-        const clientProfile = workspace.client as Record<string, unknown>;
-        const client = (await query`
-          insert into clients (organization_id, first_name, last_name, preferred_name, email, phone, marital_status, notes)
-          values (${organizationId}, ${this.encryptText('Sample')}, ${this.encryptText('Client')}, ${this.encryptText(sample.name)}, ${this.encryptText(String(clientProfile.email || '') || null)}, ${this.encryptText(String(clientProfile.phone || '') || null)}, ${this.encryptText(String(clientProfile.maritalStatus || '') || null)}, ${this.encryptText(String(clientProfile.notes || '') || null)})
-          returning id
-        `)[0];
-        await query`insert into sample_client_workspaces (organization_id, sample_draft_id, client_id) values (${organizationId}, ${sample.id}, ${client.id})`;
-        if (actorUserId) await query`insert into client_assignments (client_id, user_id, assignment_role) values (${client.id}, ${actorUserId}, 'sample') on conflict do nothing`;
-
-        const profile = sampleProfile(sample.data ?? {});
-        for (const [resourceType, records] of Object.entries(profile)) {
-          for (const record of records) {
-            await query`insert into financial_resources (organization_id, client_id, resource_type, data) values (${organizationId}, ${client.id}, ${resourceType}, ${query.json(this.encryptJson(record) as any)})`;
-          }
-        }
-        const plan = (await query`insert into plans (organization_id, client_id, name) values (${organizationId}, ${client.id}, 'Comprehensive Sample Master Plan') returning id`)[0];
-        const version = (await query`insert into plan_versions (plan_id, version_number, input_snapshot, assumptions_snapshot) values (${plan.id}, 1, ${query.json(this.encryptJson({ ...workspace, inputs: workspace, riskAnswers: { time: 8, capacity: 8, attitude: 7, experience: 7, liquidity: 7, goals: 8 } }) as any)}, ${query.json(this.encryptJson({}) as any)}) returning id`)[0];
-        await query`update plans set current_version_id = ${version.id}, status = 'active', updated_at = now() where id = ${plan.id}`;
-      }
-    });
-  }
   async listClientDrafts(organizationId: string) {
     return this.withOrganization(organizationId, async (query) => {
       const rows = await query`
-        select d.id, w.client_id, d.name, d.status, true as is_sample, d.sample_key, d.data, d.created_at, d.updated_at
-        from sample_draft_catalog d
-        join sample_client_workspaces w on w.sample_draft_id = d.id and w.organization_id = ${organizationId}
-        where d.status = 'active'
-        union all
         select id, client_id, name, status, is_sample, sample_key, data, created_at, updated_at
         from client_drafts
         where organization_id = ${organizationId} and is_sample = false and status = 'active'
@@ -906,7 +798,7 @@ class PostgresStore implements AppStore {
       const profile = emptyProfile();
       for (const row of rows) {
         const resource = row.resource_type as ResourceType;
-        profile[resource].push({ id: row.id, status: row.status, ...this.decryptJson(row.data) });
+        profile[resource].push({ ...resourceData(this.decryptJson(row.data)), id: row.id, status: row.status });
       }
       return profile;
     });
@@ -918,10 +810,10 @@ class PostgresStore implements AppStore {
       if (!clientRows[0]) return null;
       const rows = await query`
         insert into financial_resources (organization_id, client_id, resource_type, data)
-        values (${organizationId}, ${clientId}, ${resource}, ${query.json(this.encryptJson(data) as any)})
+        values (${organizationId}, ${clientId}, ${resource}, ${query.json(this.encryptJson(resourceData(data)) as any)})
         returning id, data, status
       `;
-      return { id: rows[0].id, status: rows[0].status, ...this.decryptJson(rows[0].data) };
+      return { ...resourceData(this.decryptJson(rows[0].data)), id: rows[0].id, status: rows[0].status };
     });
   }
 
@@ -929,13 +821,13 @@ class PostgresStore implements AppStore {
     return this.withOrganization(organizationId, async (query) => {
       const existing = await query`select data from financial_resources where organization_id = ${organizationId} and client_id = ${clientId} and resource_type = ${resource} and id = ${id} limit 1`;
       if (!existing[0]) return null;
-      const next = { ...this.decryptJson(existing[0].data), ...data };
+      const next = resourceData({ ...this.decryptJson(existing[0].data), ...data });
       const rows = await query`
         update financial_resources set data = ${query.json(this.encryptJson(next) as any)}, updated_at = now()
         where organization_id = ${organizationId} and client_id = ${clientId} and resource_type = ${resource} and id = ${id}
         returning id, data, status
       `;
-      return rows[0] ? { id: rows[0].id, status: rows[0].status, ...this.decryptJson(rows[0].data) } : null;
+      return rows[0] ? { ...resourceData(this.decryptJson(rows[0].data)), id: rows[0].id, status: rows[0].status } : null;
     });
   }
 
@@ -946,7 +838,7 @@ class PostgresStore implements AppStore {
         where organization_id = ${organizationId} and client_id = ${clientId} and resource_type = ${resource} and id = ${id}
         returning id, data, status
       `;
-      return rows[0] ? { id: rows[0].id, status: rows[0].status, ...this.decryptJson(rows[0].data) } : null;
+      return rows[0] ? { ...resourceData(this.decryptJson(rows[0].data)), id: rows[0].id, status: rows[0].status } : null;
     });
   }
 
@@ -989,12 +881,15 @@ class PostgresStore implements AppStore {
 
   async createPlanVersion(organizationId: string, planId: string, inputSnapshot: Record<string, unknown>, assumptionsSnapshot: Record<string, unknown>) {
     return this.withOrganization(organizationId, async (query) => {
-      const planRows = await query`select * from plans where organization_id = ${organizationId} and id = ${planId} limit 1`;
+      // Lock the plan row so concurrent saves (autosave plus an explicit save)
+      // take version numbers one at a time instead of colliding on
+      // unique (plan_id, version_number).
+      const planRows = await query`select id from plans where organization_id = ${organizationId} and id = ${planId} limit 1 for update`;
       if (!planRows[0]) return null;
-      const plan = await this.mapPlan(planRows[0], query);
+      const versionRows = await query`select coalesce(max(version_number), 0)::int + 1 as next_version from plan_versions where plan_id = ${planId}`;
       const rows = await query`
         insert into plan_versions (plan_id, version_number, input_snapshot, assumptions_snapshot)
-        values (${planId}, ${plan.versions.length + 1}, ${query.json(this.encryptJson(inputSnapshot) as any)}, ${query.json(this.encryptJson(assumptionsSnapshot) as any)})
+        values (${planId}, ${versionRows[0].next_version}, ${query.json(this.encryptJson(inputSnapshot) as any)}, ${query.json(this.encryptJson(assumptionsSnapshot) as any)})
         returning id, version_number, input_snapshot, assumptions_snapshot
       `;
       await query`update plans set current_version_id = ${rows[0].id}, updated_at = now() where id = ${planId}`;
@@ -1121,6 +1016,8 @@ class PostgresStore implements AppStore {
       const clientRows = await query`select * from clients where organization_id = ${organizationId} and id = ${clientId} limit 1`;
       if (!clientRows[0]) return null;
       const client = await this.mapClient(clientRows[0], query);
+      // Serialise report numbering per client and kind for this transaction.
+      await query`select pg_advisory_xact_lock(hashtext(${`report:${clientId}:${kind}`}))`;
       const versionRows = await query`
         select coalesce(max(version), 0)::int + 1 as next_version
         from reports
@@ -1387,6 +1284,10 @@ class PostgresStore implements AppStore {
       join users u on u.id = ca.user_id
       where ca.client_id = ${row.id}
     `;
+    return this.toClientRecord(row, assignments);
+  }
+
+  private toClientRecord(row: any, assignments: readonly any[]): ClientRecord {
     return {
       id: row.id,
       householdId: row.household_id,

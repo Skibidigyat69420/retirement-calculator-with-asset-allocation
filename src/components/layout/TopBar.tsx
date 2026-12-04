@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { Menu, Search, User, FlaskConical, RotateCcw, ChevronDown, LogOut, Save, Printer } from 'lucide-react';
+import { Menu, Search, User, Users, RotateCcw, ChevronDown, LogOut, Save, FileText } from 'lucide-react';
 import { navItems } from './navItems';
-import { LogoMark } from './BrandMark';
+import { BrandLogo } from './BrandMark';
 import { CommandPalette } from './CommandPalette';
 import { Avatar } from '../ui/Avatar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -27,7 +27,7 @@ const isEditableTarget = (el: EventTarget | null): boolean => {
 export const TopBar = ({ onMenuClick, mobileOpen }: TopBarProps) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { inputs, loadPersona, resetToDefaults, saveCurrentPlan } =
+  const { inputs, resetToDefaults, saveCurrentPlan } =
     useCalculator();
   const { user, organizationName, organizationId, memberships, logout } = useAuth();
 
@@ -77,44 +77,21 @@ export const TopBar = ({ onMenuClick, mobileOpen }: TopBarProps) => {
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
 
-  const menuItems: { label: string; icon: typeof User; run: () => void; danger?: boolean }[] = [
-    {
-      label: 'Client profile',
-      icon: User,
-      run: () => navigate('/master-plan'),
-    },
-    {
-      label: 'Wealth dossier',
-      icon: Printer,
-      run: () => navigate('/dossier'),
-    },
-    {
-      label: 'Save plan',
-      icon: Save,
-      run: () => saveCurrentPlan(),
-    },
-    {
-      label: 'Load demo workspace',
-      icon: FlaskConical,
-      run: () => loadPersona('john-doe'),
-    },
-    {
-      label: 'Reset workspace…',
-      icon: RotateCcw,
-      run: () => setShowResetConfirm(true),
-      danger: true,
-    },
-    {
-      label: 'Sign out',
-      icon: LogOut,
-      run: () => logout(),
-      danger: true,
-    },
+  type MenuItem = { label: string; icon: typeof User; run: () => void; shortcut?: string; danger?: boolean };
+  const canManageTeam = memberships.some((m) => m.organizationId === organizationId && ['practice_owner', 'practice_admin', 'platform_admin'].includes(m.role));
+  const menuGroups: MenuItem[][] = [
+    [
+      ...(canManageTeam ? [{ label: 'Practice team', icon: Users, run: () => navigate('/team') }] : []),
+      { label: 'Client profile', icon: User, run: () => navigate('/master-plan') },
+      { label: 'Wealth dossier', icon: FileText, run: () => navigate('/dossier') },
+      { label: 'Save plan', icon: Save, run: () => saveCurrentPlan(), shortcut: /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘S' : 'Ctrl+S' },
+    ],
+    [
+      { label: 'Reset workspace…', icon: RotateCcw, run: () => setShowResetConfirm(true), danger: true },
+      { label: 'Sign out', icon: LogOut, run: () => logout() },
+    ],
   ];
-
-  if (memberships.some(m => m.organizationId === organizationId && ['practice_owner', 'practice_admin', 'platform_admin'].includes(m.role))) {
-    menuItems.splice(0, 0, { label: 'Practice team', icon: User, run: () => navigate('/team') });
-  }
+  const displayName = user?.fullName?.trim() || user?.email?.split('@')[0] || 'Local workspace';
 
   const handleMenuKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -152,9 +129,9 @@ export const TopBar = ({ onMenuClick, mobileOpen }: TopBarProps) => {
               <Menu size={18} strokeWidth={1.7} />
             </button>
             <Link to="/" aria-label="SoundThesis Capital home" className="shrink-0 text-ink">
-              <LogoMark size={24} />
+              <BrandLogo variant="mark" height={24} />
             </Link>
-            <span className="text-[13px] font-medium text-ink truncate">{label}</span>
+            <span className="hidden sm:inline text-[13px] font-medium text-ink truncate">{label}</span>
           </div>
 
           {/* Desktop: breadcrumb */}
@@ -209,38 +186,45 @@ export const TopBar = ({ onMenuClick, mobileOpen }: TopBarProps) => {
                   role="menu"
                   aria-label="Workspace menu"
                   onKeyDown={handleMenuKeyDown}
-                  className="absolute right-0 top-full mt-1.5 w-56 bg-raised border border-border rounded-lg shadow-popover py-1 z-50 overflow-hidden"
+                  className="absolute right-0 top-full z-50 mt-2 w-[17rem] overflow-hidden rounded-xl border border-border bg-raised shadow-popover"
                 >
-                  {menuItems.map((item, i) => (
-                    <div key={item.label}>
-                      {i === menuItems.length - 2 && (
-                        <div className="my-1 border-t border-border-subtle" role="separator" />
-                      )}
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          closeMenu();
-                          item.run();
-                        }}
-                        className={`flex w-full items-center gap-2.5 px-3 py-2 text-[13px] font-medium transition-colors ${
-                          item.danger
-                            ? 'text-negative hover:bg-negative-soft'
-                            : 'text-ink hover:bg-sunken'
-                        }`}
-                      >
-                        <item.icon size={15} strokeWidth={1.7} className={item.danger ? 'text-negative' : 'text-faint'} />
-                        {item.label}
-                      </button>
+                  <div className="flex items-center gap-3 px-3.5 pt-3.5 pb-3">
+                    <Avatar name={user?.fullName || displayName} id={user?.email} size="md" />
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-semibold leading-tight text-ink">{displayName}</p>
+                      {user?.email && <p className="mt-0.5 truncate text-[11.5px] text-muted">{user.email}</p>}
+                      <p className="mt-0.5 truncate text-[11.5px] text-faint">{organizationName ?? 'Personal practice'}</p>
+                    </div>
+                  </div>
+
+                  {menuGroups.map((group, groupIndex) => (
+                    <div key={groupIndex} className="border-t border-border-subtle p-1.5">
+                      {group.map((item) => (
+                        <button
+                          key={item.label}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            closeMenu();
+                            item.run();
+                          }}
+                          className={`flex w-full items-center gap-2.5 rounded-md px-2 py-[7px] text-left text-[13px] transition-colors focus-visible:outline-none ${
+                            item.danger
+                              ? 'text-negative hover:bg-negative-soft focus-visible:bg-negative-soft'
+                              : 'text-ink hover:bg-sunken focus-visible:bg-sunken'
+                          }`}
+                        >
+                          <item.icon size={15} strokeWidth={1.6} className={item.danger ? 'shrink-0' : 'shrink-0 text-muted'} aria-hidden="true" />
+                          <span className="flex-1">{item.label}</span>
+                          {item.shortcut && <span className="font-mono text-[10.5px] text-faint">{item.shortcut}</span>}
+                        </button>
+                      ))}
                     </div>
                   ))}
-                  <div className="border-t border-border-subtle px-3 py-2">
-                    <p className="truncate text-[11px] text-muted">{user?.email ?? 'Local workspace'}</p>
-                    <p className="mt-0.5 truncate text-[11px] text-faint">{organizationName ?? 'Personal practice'}</p>
-                    <div className="mt-2.5 flex items-center justify-between gap-3">
-                      <span className="text-[11px] font-medium text-muted">Appearance</span>
-                      <ThemeToggle variant="segmented" />
-                    </div>
+
+                  <div className="border-t border-border-subtle bg-sunken/50 px-3.5 pt-2.5 pb-3">
+                    <p className="mb-1.5 text-[11px] font-medium text-muted">Theme</p>
+                    <ThemeToggle variant="segmented" block />
                   </div>
                 </div>
               )}

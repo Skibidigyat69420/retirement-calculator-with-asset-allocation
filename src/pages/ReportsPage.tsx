@@ -84,8 +84,8 @@ export const ReportsPage = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Reports & Dossier"
-        description="Generate and manage client-ready plan reports and the 16:9 wealth dossier deck."
+        title="Reports"
+        description="Client-ready plan reports and the dossier deck."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => void refresh()}>

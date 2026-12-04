@@ -21,13 +21,13 @@ export interface BadgeProps {
 }
 
 const toneStyles: Record<BadgeTone, string> = {
-  positive: 'bg-positive-soft text-positive border-positive/25',
-  warning: 'bg-warning-soft text-warning border-warning/25',
-  negative: 'bg-negative-soft text-negative border-negative/25',
-  info: 'bg-info-soft text-info border-info/25',
-  neutral: 'bg-sunken text-ink-soft border-border',
-  accent: 'bg-accent-soft text-accent-strong border-accent/25',
-  brass: 'bg-brass-soft text-brass-strong border-brass/25',
+  positive: 'bg-positive-soft text-positive',
+  warning: 'bg-warning-soft text-warning',
+  negative: 'bg-negative-soft text-negative',
+  info: 'bg-info-soft text-info',
+  neutral: 'bg-sunken text-ink-soft',
+  accent: 'bg-accent-soft text-accent-strong',
+  brass: 'bg-brass-soft text-brass-strong',
 };
 
 const toneDot: Record<BadgeTone, string> = {
@@ -63,7 +63,7 @@ export const Badge = ({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm border text-xs font-medium leading-none transition-colors',
+        'inline-flex items-center gap-1.5 px-1.5 py-[3px] rounded-[5px] border border-transparent text-xs font-medium leading-none whitespace-nowrap',
         toneStyles[resolvedTone],
         isOutline && 'bg-transparent',
         className,
@@ -71,7 +71,7 @@ export const Badge = ({
     >
       {dot && (
         <span
-          className={cn('w-1 h-1 rounded-full shrink-0', toneDot[resolvedTone])}
+          className={cn('w-1.5 h-1.5 rounded-full shrink-0', toneDot[resolvedTone])}
           aria-hidden="true"
         />
       )}

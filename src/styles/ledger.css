@@ -1,0 +1,294 @@
+/*
+ * Ledger — application finish. Loaded last.
+ * Tokens live in index.css. This file sets typography, the app shell and
+ * the shared surfaces, and retires the decorative effects of earlier styles.
+ */
+
+/* ── Typography ─────────────────────────────────────────────────────── */
+body {
+  letter-spacing: 0;
+  font-feature-settings: "kern", "liga";
+}
+h1 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.012em;
+}
+h2, h3, h4, h5, h6 {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.012em;
+}
+.font-mono,
+.tabular-nums,
+[data-tabular="true"] {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum", "lnum";
+  letter-spacing: 0;
+}
+.num-hero {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.02em;
+}
+kbd, code, .font-code { font-family: var(--font-code); }
+kbd { border-bottom-width: 1px; border-radius: 4px; background: var(--color-surface); }
+.eyebrow {
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-muted);
+}
+::selection { background: var(--color-accent-soft); color: var(--color-ink); }
+
+/* ── Shell ──────────────────────────────────────────────────────────── */
+.app-canvas { background: var(--color-canvas); }
+
+.brand-rail {
+  background: var(--color-rail);
+  color: var(--color-ink);
+  border-right: 1px solid var(--color-border);
+  box-shadow: none;
+}
+.brand-rail::after { content: none; }
+.brand-rail nav a[aria-current="page"] {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--color-border), 0 1px 2px rgba(20, 22, 24, 0.04);
+}
+.dark .brand-rail nav a[aria-current="page"] {
+  background: var(--color-raised);
+  box-shadow: 0 0 0 1px var(--color-border);
+}
+.brand-rail nav a[aria-current="page"] svg { color: var(--color-ink); }
+.brand-rail nav a:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
+.sidebar-tool-group-button:hover { background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
+
+.glass-header {
+  min-height: 3.5rem;
+  background: var(--color-canvas);
+  border-bottom: 1px solid var(--color-border);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.glass-header [aria-label="Open search (Command K)"] {
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.glass-header [aria-label="Open search (Command K)"]:hover { background: var(--color-surface); border-color: var(--color-border-strong); }
+.glass-header [aria-label="Workspace menu"] { border-radius: var(--radius-md); }
+
+.workspace-context {
+  margin-bottom: 1.75rem;
+  padding: 0 0 0.875rem;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+}
+.workspace-context-monogram { font-family: var(--font-sans); font-size: 0.6rem; }
+
+/* ── Surfaces ───────────────────────────────────────────────────────── */
+.glass-bento,
+.metric-strip,
+.hero-orbit,
+.risk-score-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+  transform: none;
+}
+.glass-bento:hover,
+.card-hover-lift:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--color-border-strong);
+}
+.glass-bento { transition: border-color var(--duration-fast) ease; }
+
+/* Presses give colour feedback, not motion. */
+button:not(:disabled):active,
+a[role="button"]:active { transform: none; }
+
+/* ── Households directory ───────────────────────────────────────────── */
+.directory-page { padding-bottom: 4rem; }
+.directory-hero {
+  position: relative;
+  margin-top: 0.25rem;
+  padding: 0 0 1.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+.directory-hero::before { content: none; }
+.directory-hero h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 2.4vw, 2.25rem);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.directory-hero p { max-width: 36rem; color: var(--color-muted); }
+.directory-icon-button,
+.directory-new-button { border-radius: var(--radius-md); box-shadow: none; }
+.directory-icon-button:hover { transform: none; box-shadow: none; }
+.directory-new-button:hover { box-shadow: none; background: var(--color-accent-strong); border-color: var(--color-accent-strong); }
+.directory-new-button,
+.client-selected-banner-actions .client-action-primary {
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--color-on-inkfill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.client-selected-banner-actions .client-action-primary:hover { background: var(--color-accent-strong); }
+.dark .directory-new-button,
+.dark .client-selected-banner-actions .client-action-primary { color: #0F1A16; }
+.directory-toolbar { margin-top: 1.5rem; }
+.directory-search { border-radius: var(--radius-md); background: var(--color-surface); }
+.client-selected-banner {
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: none;
+}
+.client-selected-banner .client-avatar { box-shadow: none; }
+.client-table {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: none;
+}
+.client-table-head { background: var(--color-canvas); }
+.client-row { transition: background var(--duration-fast) ease; }
+.client-row:hover { background: var(--color-accent-softer); box-shadow: none; }
+.client-row.selected { background: var(--color-accent-softer); box-shadow: inset 2px 0 0 var(--color-accent); }
+
+.client-card { position: relative; padding: 0; }
+.client-card-select {
+  display: block;
+  width: 100%;
+  padding: 1.1rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.client-card:has(.client-card-select:focus-visible) {
+  border-color: var(--color-focus-ring);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+.client-card-export {
+  position: absolute;
+  right: 2.55rem;
+  bottom: 0.95rem;
+  display: grid;
+  width: 1.8rem;
+  height: 1.8rem;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xs);
+  background: var(--color-raised);
+  color: var(--color-faint);
+}
+.client-card-export:hover { color: var(--color-accent); border-color: var(--color-accent); }
+
+/* ── Empty states: no halos or pulsing rings ────────────────────────── */
+.empty-state-halo,
+.empty-state-ring { display: none; }
+
+/* ── Sign-in and sign-up keep their original look ───────────────────── */
+.auth2 {
+  --color-canvas: #F7F2E8;
+  --color-background: #F7F2E8;
+  --color-surface: #FFFDF8;
+  --color-raised: #FFFFFF;
+  --color-sunken: #EEE9DE;
+  --color-inkfill: #242B34;
+  --color-on-inkfill: #F7F2E8;
+  --color-border: #DCD8CE;
+  --color-border-strong: #C2BEB4;
+  --color-border-subtle: #EAE5DB;
+  --color-ink: #242B34;
+  --color-ink-soft: #48515A;
+  --color-muted: #6C7379;
+  --color-faint: #8C918E;
+  --color-accent: #7C8F73;
+  --color-accent-strong: #5F7359;
+  --color-accent-soft: #DFE5D5;
+  --color-accent-softer: #F0F3EB;
+  --color-positive: #397553;
+  --color-positive-soft: #E4F0E7;
+  --color-negative: #B34C49;
+  --color-negative-soft: #F8E9E6;
+  --color-warning: #9C6D35;
+  --color-focus-ring: #5F7359;
+  --font-sans: "Inter", "Avenir Next", "Segoe UI", sans-serif;
+  --font-display: "Poppins", "Avenir Next", "Segoe UI", sans-serif;
+  --font-serif: "Poppins", "Avenir Next", "Segoe UI", sans-serif;
+  --radius-lg: 12px;
+  --radius-xl: 18px;
+  --radius-2xl: 24px;
+  font-family: var(--font-sans);
+}
+.dark .auth2 {
+  --color-canvas: #1D242C;
+  --color-background: #1D242C;
+  --color-surface: #252D36;
+  --color-raised: #2A333D;
+  --color-sunken: #171D24;
+  --color-inkfill: #F7F2E8;
+  --color-on-inkfill: #242B34;
+  --color-border: #404A52;
+  --color-border-strong: #58636A;
+  --color-border-subtle: #313A43;
+  --color-ink: #F7F2E8;
+  --color-ink-soft: #D8D6CE;
+  --color-muted: #B7BBB4;
+  --color-faint: #929A95;
+  --color-accent: #AAB99F;
+  --color-accent-strong: #C7D3BE;
+  --color-accent-soft: #354536;
+  --color-accent-softer: #2B362D;
+  --color-positive: #8CCA9A;
+  --color-positive-soft: #1E3A2A;
+  --color-negative: #F09B94;
+  --color-negative-soft: #45272A;
+  --color-warning: #E5BE82;
+  --color-focus-ring: #C7D3BE;
+}
+.auth2 button:not(:disabled):active { transform: translateY(1px); }
+/* The submit fill flips to cream in dark mode, so its label and spinner must flip too. */
+.auth2-submit { color: var(--color-on-inkfill); }
+.auth2-spinner { border-color: color-mix(in srgb, var(--color-on-inkfill) 30%, transparent); border-top-color: var(--color-on-inkfill); }
+.dark .auth2-submit { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 8px 20px rgba(0, 0, 0, 0.28); }
+
+/* Dark mode: the accent is light, so text on it must be dark to stay legible. */
+.dark .bg-accent:is(.text-white, .text-on-inkfill),
+.dark .bg-positive.text-white,
+.dark .bg-accent-strong.text-white { color: #0F1A16; }
+
+/* Phones: leave room for the menu button and mark beside the switcher. */
+@media (max-width: 639px) {
+  .glass-header .household-switcher { width: min(11.5rem, 46vw); }
+  .glass-header .household-switcher-field { min-height: 2.5rem; }
+}
+
+/* Focus moves to the page container on navigation for screen readers;
+   the container itself never needs a visible ring. */
+#main-content:focus { outline: none; }

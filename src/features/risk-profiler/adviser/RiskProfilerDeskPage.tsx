@@ -304,8 +304,8 @@ function RiskProfilerDeskForClient({ activeClientId }: { activeClientId: string 
     <div className="space-y-8 pb-8">
       <PageHeader
         eyebrow="Separate client tool"
-        title="Risk Profiler"
-        description="A stand-alone client questionnaire and adviser register. Client links show only risk questions and a risk verdict; this desk maps every response back to its household."
+        title="Risk profiler"
+        description="Send the risk questionnaire to a client and review their answers here. Clients see only the questions and their result."
         actions={<Button variant="outline" size="sm" onClick={() => { void refresh(); if (!dirty) void loadProfile(); }} disabled={loading}><RefreshCw size={14} className={`mr-1 ${loading ? 'animate-spin' : ''}`} />Refresh</Button>}
       />
 
@@ -406,7 +406,7 @@ function RiskProfilerDeskForClient({ activeClientId }: { activeClientId: string 
         </div>
         {loading && records.length === 0 && <p className="rounded-lg border border-border p-5 text-sm text-muted">Loading risk profiles…</p>}
         {!loading && !error && records.length === 0 && <p className="rounded-lg border border-dashed border-border p-5 text-sm text-muted">No profiles have been sent yet. Select a household, then create its first link.</p>}
-        {records.length > 0 && <div className="overflow-hidden rounded-lg border border-border bg-raised"><div className="hidden grid-cols-[1.2fr_1fr_0.75fr_auto] gap-4 border-b border-border bg-sunken/40 px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted md:grid"><span>Client</span><span>Risk verdict</span><span>Source / status</span><span /></div>{records.map((record) => <RiskProfileRow key={record.id} record={record} activeClientId={activeClientId} onSelectClient={() => setActiveCRMClient(record.clientId)} />)}</div>}
+        {records.length > 0 && <div className="overflow-hidden rounded-lg border border-border bg-raised"><div className="hidden grid-cols-[1.2fr_1fr_0.75fr_auto] gap-4 border-b border-border bg-sunken/40 px-5 py-3 text-[11px] font-semibold text-muted md:grid"><span>Client</span><span>Risk verdict</span><span>Source / status</span><span /></div>{records.map((record) => <RiskProfileRow key={record.id} record={record} activeClientId={activeClientId} onSelectClient={() => setActiveCRMClient(record.clientId)} />)}</div>}
       </section>
 
       {activeClientId && <section className="rounded-xl border border-border bg-raised p-5 sm:p-6"><div className="eyebrow mb-2">Version history</div><h2 className="text-lg font-semibold text-ink">Risk-profile record</h2><div className="mt-4 space-y-2">{history.length === 0 ? <p className="text-sm text-muted">No recorded profile versions yet.</p> : history.slice(0, 8).map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2 text-sm"><span className="font-medium text-ink">v{item.version} · {item.workflowStatus.replaceAll('_', ' ')}</span><span className="text-muted">{item.riskVerdict ?? 'In progress'} · {new Date(item.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span></div>)}</div></section>}
@@ -415,7 +415,7 @@ function RiskProfilerDeskForClient({ activeClientId }: { activeClientId: string 
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
-  return <div><div className="text-[11px] font-semibold uppercase tracking-wider text-muted">{label}</div><div className="mt-1 truncate text-sm font-semibold text-ink">{value}</div></div>;
+  return <div><div className="text-[11px] font-semibold text-muted">{label}</div><div className="mt-1 truncate text-sm font-semibold text-ink">{value}</div></div>;
 }
 
 function WorkflowTimeline({ status, profile, assessment }: { status: string; profile: ClientRiskProfileRecord | null; assessment: RiskAssessmentRecord | null }) {

@@ -7,6 +7,8 @@ import { useTheme, type ThemePreference } from '../../lib/theme';
 interface ThemeToggleProps {
   /** 'segmented' shows Light/Dark/System; 'icon' cycles through all three. */
   variant?: 'segmented' | 'icon';
+  /** Segmented only: stretch to the container with equal-width options. */
+  block?: boolean;
   className?: string;
 }
 
@@ -17,7 +19,7 @@ const OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
 ];
 
 /** Persistent Light / Dark / System theme control. */
-export const ThemeToggle = ({ variant = 'segmented', className }: ThemeToggleProps) => {
+export const ThemeToggle = ({ variant = 'segmented', block = false, className }: ThemeToggleProps) => {
   const { theme, resolved, setTheme } = useTheme();
   const layoutId = useId();
 
@@ -46,7 +48,9 @@ export const ThemeToggle = ({ variant = 'segmented', className }: ThemeTogglePro
       role="group"
       aria-label="Color theme"
       className={cn(
-        'inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-border bg-sunken',
+        block
+          ? 'grid w-full grid-cols-3 gap-0.5 p-0.5 rounded-lg border border-border bg-sunken'
+          : 'inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-border bg-sunken',
         className,
       )}
     >
@@ -61,6 +65,7 @@ export const ThemeToggle = ({ variant = 'segmented', className }: ThemeTogglePro
             title={label}
             className={cn(
               'relative flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium transition-colors duration-150 cursor-pointer',
+              block && 'justify-center py-1.5',
               active ? 'text-ink' : 'text-muted hover:text-ink',
             )}
           >
@@ -74,7 +79,7 @@ export const ThemeToggle = ({ variant = 'segmented', className }: ThemeTogglePro
             )}
             <span className="relative z-10 flex items-center gap-1.5">
               <Icon size={13} strokeWidth={1.6} aria-hidden="true" />
-              <span className="hidden sm:inline">{label}</span>
+              <span className={block ? undefined : 'hidden sm:inline'}>{label}</span>
             </span>
           </button>
         );

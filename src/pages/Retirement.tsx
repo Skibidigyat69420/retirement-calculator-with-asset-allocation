@@ -44,6 +44,7 @@ import { calculateSWP, calculateSustainableSWP, requiredRetirementCorpus } from 
 import { formatCurrency, formatCurrencyCompact, formatPercent } from '../lib/formatters';
 import { guardNumber, formatOrDash } from '../lib/planState';
 import { requiredMonthlySIPForGoal } from '../lib/goals';
+import { expectedSipReturn } from '../lib/wealthEngine';
 import { RetirementSensitivityMatrix } from '../components/analytics/RetirementSensitivityMatrix';
 import { StressTestSimulator } from '../components/analytics/StressTestSimulator';
 import { MonteCarloFailureAnalysis } from '../components/analytics/MonteCarloFailureAnalysis';
@@ -158,7 +159,7 @@ const HeroProjectionChart = ({ data, requiredCorpus, retirementAge }: HeroChartP
 };
 
 export const Retirement = () => {
-  const { inputs, wealthResult, riskProfile, updateInputs, updateSIP, updateSWP, showToast } = useCalculator();
+  const { inputs, wealthResult, riskProfile, planningAssumptions, updateInputs, updateSIP, updateSWP, showToast } = useCalculator();
   const [showAllSchedule, setShowAllSchedule] = useState(false);
   const configured = wealthResult.isConfigured;
 
@@ -186,8 +187,8 @@ export const Retirement = () => {
   const gap = projectedCorpusAtRetirement - requiredCorpus;
   const successRate = wealthResult.monteCarlo.successRate * 100;
   const shortfall = Math.abs(gap);
-  const blendedReturn =
-    (inputs.sip.equitySplit * inputs.sip.equityReturn + inputs.sip.debtSplit * inputs.sip.debtReturn) / 100;
+  // The return the engine actually applies to new SIP money.
+  const blendedReturn = useMemo(() => expectedSipReturn(inputs, planningAssumptions), [inputs, planningAssumptions]);
 
   const extraSIPNeeded = useMemo(() => {
     if (gap >= 0 || yearsToRetirement <= 0) return 0;
@@ -296,7 +297,11 @@ export const Retirement = () => {
   const shortfallPct = (shortfallSpan / totalLifespanSpan) * 100;
 
   // Step-up inflation simulation
-  const [simulatedInflation, setSimulatedInflation] = useState<number>(inputs.inflation);
+  // A preset the adviser picked to stress-test, or null to follow the plan's
+  // own inflation (which can change after this page mounts).
+  const [inflationOverride, setInflationOverride] = useState<number | null>(null);
+  const simulatedInflation = inflationOverride ?? inputs.inflation;
+  const setSimulatedInflation = (value: number) => setInflationOverride(value === inputs.inflation ? null : value);
   const simulatedMonthlyNeedAtRetirement = useMemo(
     () => inputs.swp.monthlyNeedToday * Math.pow(1 + simulatedInflation / 100, yearsToRetirement),
     [inputs.swp.monthlyNeedToday, simulatedInflation, yearsToRetirement],
@@ -326,7 +331,7 @@ export const Retirement = () => {
     <div className="space-y-8">
       <PageHeader
         variant="hero"
-        title="What does financial independence look like for this client?"
+        title="Retirement"
       />
 
       {/* Hero metric row */}
@@ -421,10 +426,12 @@ export const Retirement = () => {
             <NumberInput label="Monthly Expenditure" value={inputs.monthlyExpenditure} onChange={v => updateInputs({ monthlyExpenditure: v })} helper="Current lifestyle spend" />
             <div>
               <NumberInput
-                label="Monthly Need at Retirement"
+                label="Monthly need (today's terms)"
                 value={inputs.swp.monthlyNeedToday}
                 onChange={v => updateSWP({ monthlyNeedToday: v })}
-                helper="Target retirement drawdown"
+                helper={yearsToRetirement > 0 && inputs.swp.monthlyNeedToday > 0
+                  ? `In today's money · ≈ ${formatCurrency(monthlyNeedAtRetirement)}/mo at age ${inputs.retirementAge}`
+                  : "In today's money; inflated to retirement automatically"}
               />
               <div className="flex items-center gap-1.5 mt-1.5">
                 <span className="text-[11px] text-muted">Benchmark vs lifestyle:</span>
@@ -936,7 +943,7 @@ export const Retirement = () => {
                     <span className={cn('font-mono font-semibold', simulatedSWPPlan.sustainable ? 'text-positive' : 'text-negative')}>
                       {simulatedSWPPlan.sustainable
                         ? `Sustainable to age ${inputs.lifeExpectancy}+`
-                        : `Depleted in year ${simulatedSWPPlan.depletionYear} (age ${inputs.retirementAge + (simulatedSWPPlan.depletionYear || 0)})`}
+                        : `Depleted in year ${simulatedSWPPlan.depletionYear} (age ${inputs.retirementAge + Math.max(0, (simulatedSWPPlan.depletionYear || 1) - 1)})`}
                     </span>
                   </div>
                 </div>
@@ -950,6 +957,7 @@ export const Retirement = () => {
                     className="text-xs h-8"
                     onClick={() => {
                       updateInputs({ inflation: simulatedInflation });
+                      setInflationOverride(null);
                       showToast(`Updated inflation to ${simulatedInflation}% p.a. across the plan`, 'success');
                     }}
                   >

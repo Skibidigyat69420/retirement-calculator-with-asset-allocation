@@ -1,4 +1,9 @@
 import { cn } from '../../lib/utils';
+import logoOnDark from '../../assets/brand/soundthesis-logo-light.png';
+import logoOnLight from '../../assets/brand/soundthesis-logo-dark.png';
+import markOnDark from '../../assets/brand/soundthesis-mark-light.png';
+import markOnLight from '../../assets/brand/soundthesis-mark-dark.png';
+
 
 interface LogoMarkProps {
   size?: number;
@@ -48,3 +53,33 @@ export const Lockup = ({ className }: { className?: string }) => (
     <Wordmark />
   </span>
 );
+
+
+interface BrandLogoProps {
+  /** `full` is the "Sound Thesis." wordmark; `mark` is the compact "S." */
+  variant?: 'full' | 'mark';
+  /**
+   * `on-dark` uses the cream logo, `on-light` the ink logo, and `auto`
+   * follows the app theme.
+   */
+  surface?: 'on-dark' | 'on-light' | 'auto';
+  height?: number;
+  className?: string;
+}
+
+/** Sound Thesis logo artwork. */
+export const BrandLogo = ({ variant = 'full', surface = 'auto', height = 24, className }: BrandLogoProps) => {
+  const dark = variant === 'full' ? logoOnDark : markOnDark;
+  const light = variant === 'full' ? logoOnLight : markOnLight;
+  const img = (src: string, extra?: string) => (
+    <img src={src} alt="Sound Thesis" height={height} style={{ height, width: 'auto' }} className={cn('block shrink-0 select-none', extra)} draggable={false} />
+  );
+  if (surface === 'on-dark') return <span className={cn('inline-flex', className)}>{img(dark)}</span>;
+  if (surface === 'on-light') return <span className={cn('inline-flex', className)}>{img(light)}</span>;
+  return (
+    <span className={cn('inline-flex', className)}>
+      {img(light, 'dark:hidden')}
+      {img(dark, 'hidden dark:block')}
+    </span>
+  );
+};

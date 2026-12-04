@@ -4,15 +4,27 @@ import { useCalculator } from '../../context/CalculatorContext';
 import { getActiveCRMClient } from '../../lib/crm';
 import { planStatus } from '../../lib/planState';
 
+const planStorageLabel = {
+  cloud: 'Autosaves to practice',
+  local: 'Saved on this device',
+  unlinked: 'Not linked to a household',
+} as const;
+
+const planStorageHint = {
+  cloud: 'Every change is saved as a new version of this household’s plan.',
+  local: 'Changes are kept in this browser only.',
+  unlinked: 'Choose or create a household so this plan is saved to their file.',
+} as const;
+
 /** The client thread stays visible without becoming another dashboard. */
 export const WorkspaceContextBar = () => {
   const location = useLocation();
-  const { inputs, wealthResult } = useCalculator();
+  const { inputs, wealthResult, planStorage } = useCalculator();
   const activeCRM = getActiveCRMClient();
 
   if (['/dossier', '/clients', '/practitioner', '/overview'].includes(location.pathname)) return null;
 
-  const name = inputs.client.name?.trim() || activeCRM?.name || 'Active household';
+  const name = inputs.client.name?.trim() || activeCRM?.name || 'No household selected';
   const reviewDate = activeCRM?.reviewDate || inputs.client.reviewDate;
   const status = planStatus(inputs);
   const statusLabel: Record<typeof status, string> = {
@@ -37,7 +49,12 @@ export const WorkspaceContextBar = () => {
           <ArrowLeftRight size={13} strokeWidth={1.7} />
           <span className="hidden sm:inline">Switch household</span>
         </Link>
-        <span className="workspace-context-saved">Saved locally</span>
+        <span
+          className="workspace-context-saved"
+          title={planStorageHint[planStorage]}
+        >
+          {planStorageLabel[planStorage]}
+        </span>
       </div>
     </div>
   );

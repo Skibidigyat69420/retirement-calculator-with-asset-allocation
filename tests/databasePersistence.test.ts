@@ -139,30 +139,20 @@ describe('Database & Persistence System Verification', () => {
   });
 
   describe('3. CRM Directory & Interaction Logs', () => {
-    test('getCRMClients provides 3 seed personas at different levels with SWP models', () => {
+    test('getCRMClients starts empty and drops legacy seeded sample personas', () => {
+      // The local directory no longer ships seeded personas; it only holds
+      // households the practitioner created. Legacy sample ids are pruned.
+      assert.deepEqual(getCRMClients(), []);
+
+      mockLocalStorage.setItem('stw.local-client-directory.v4', JSON.stringify([
+        { id: 'sample-household', name: 'Sample Household' },
+        { id: 'client-khanna', name: 'Sunita & Ashok Khanna' },
+        { id: 'client-real', name: 'Real Household' },
+      ]));
+      mockLocalStorage.setItem('stw.activeClientId', 'sample-household');
       const clients = getCRMClients();
-      assert.ok(Array.isArray(clients));
-      assert.equal(clients.length, 3);
-
-      const clientPersona = clients.find((c) => c.name === 'Sample Household');
-      assert.ok(clientPersona);
-      assert.equal(clientPersona.status, 'Active');
-      assert.equal(clientPersona.stage, 'Active Mandate');
-      assert.equal(clientPersona.swpMonthlyNeed, 70000);
-      assert.equal(clientPersona.swp?.startAge, 60);
-
-      const prospectPersona = clients.find((c) => c.name === 'Aarav Mehta');
-      assert.ok(prospectPersona);
-      assert.equal(prospectPersona.status, 'Prospect');
-      assert.equal(prospectPersona.stage, 'Discovery');
-      assert.equal(prospectPersona.swpMonthlyNeed, 60000);
-      assert.equal(prospectPersona.swp?.startAge, 45);
-
-      const nearingSWPPersona = clients.find((c) => c.name === 'Sunita & Ashok Khanna');
-      assert.ok(nearingSWPPersona);
-      assert.ok(nearingSWPPersona.tags?.includes('Nearing SWP'));
-      assert.equal(nearingSWPPersona.swpMonthlyNeed, 120000);
-      assert.equal(nearingSWPPersona.swp?.startAge, 60);
+      assert.deepEqual(clients.map((c) => c.id), ['client-real']);
+      assert.equal(mockLocalStorage.getItem('stw.activeClientId'), null);
     });
 
     test('createCRMClient appends client and sets up SWP model', () => {
@@ -238,6 +228,19 @@ describe('Database & Persistence System Verification', () => {
       orgId = body.memberships[0].organizationId;
     });
 
+    // Practices no longer receive seeded sample households, so each test
+    // creates the client it works with.
+    async function createTestClient(): Promise<string> {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/clients',
+        headers: { authorization: 'Bearer ' + token, 'x-organization-id': orgId },
+        payload: { firstName: 'Persistence', lastName: 'Household' },
+      });
+      assert.equal(res.statusCode, 201);
+      return res.json().id;
+    }
+
     test('health check reports active status', async () => {
       const res = await app.inject({ method: 'GET', url: '/health' });
       assert.equal(res.statusCode, 200);
@@ -277,7 +280,7 @@ describe('Database & Persistence System Verification', () => {
     });
 
     test('Financial resources CRUD including goals archiving operates cleanly', async () => {
-      const clientId = '00000000-0000-0000-0000-000000000000';
+      const clientId = await createTestClient();
 
       // 1. Add Asset
       const assetRes = await app.inject({
@@ -341,7 +344,7 @@ describe('Database & Persistence System Verification', () => {
     });
 
     test('Plan creation and versioning preserves snapshot data', async () => {
-      const clientId = '00000000-0000-0000-0000-000000000000';
+      const clientId = await createTestClient();
 
       // 1. Create plan
       const planRes = await app.inject({
@@ -394,7 +397,7 @@ describe('Database & Persistence System Verification', () => {
     });
 
     test('Reports management lifecycle functions properly', async () => {
-      const clientId = '00000000-0000-0000-0000-000000000000';
+      const clientId = await createTestClient();
 
       // 1. Create Report
       const repRes = await app.inject({

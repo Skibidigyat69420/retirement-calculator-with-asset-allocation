@@ -215,8 +215,8 @@ export const GoalPlanner = () => {
     <div className="pb-10">
       <PageHeader
         variant="hero"
-        title="Every milestone, on one timeline."
-        description="Lay each financial goal on the horizon, fund it in priority order, and see where the capital claims collide."
+        title="Goals"
+        description="Each goal on one timeline, funded in priority order, with any shortfall shown where it happens."
         actions={
           <Button onClick={handleAddGoal}>
             <Plus size={15} strokeWidth={1.8} aria-hidden="true" />

@@ -5,24 +5,29 @@ import { expect, test, vi } from 'vitest';
 import { ClientQuickSwitcher } from './ClientQuickSwitcher';
 
 const updateClient = vi.fn();
-const loadPersona = vi.fn();
 const showToast = vi.fn();
 
 vi.mock('../../context/CalculatorContext', () => ({
   useCalculator: () => ({
-    inputs: { client: { name: 'Sample Household', email: 'sample@example.com' } },
+    inputs: { client: { name: 'Rao Household', email: 'rao@example.com' } },
+    planStorage: 'local',
     updateClient,
-    loadPersona,
     showToast,
   }),
 }));
 
+vi.mock('../../context/AuthContext', () => ({
+  useAuth: () => ({ user: null, organizationId: null }),
+}));
+
+vi.mock('../../lib/api', () => ({ listClients: vi.fn(), prefetchClientWorkspace: vi.fn() }));
+
 vi.mock('../../lib/crm', () => ({
   getCRMClients: () => [
     {
-      id: 'sample-household',
-      name: 'Sample Household',
-      email: 'sample@example.com',
+      id: 'rao-household',
+      name: 'Rao Household',
+      email: 'rao@example.com',
       tier: 'Affluent',
       stage: 'Active Mandate',
       status: 'Active',
@@ -31,8 +36,8 @@ vi.mock('../../lib/crm', () => ({
     },
     {
       id: 'mehta-household',
-      name: 'Aarav Mehta',
-      email: 'aarav@example.com',
+      name: 'Mehta Household',
+      email: 'mehta@example.com',
       tier: 'HNI',
       stage: 'Risk Profiling',
       status: 'Active',
@@ -41,8 +46,8 @@ vi.mock('../../lib/crm', () => ({
     },
   ],
   getActiveCRMClient: () => ({
-    id: 'sample-household',
-    name: 'Sample Household',
+    id: 'rao-household',
+    name: 'Rao Household',
     tier: 'Affluent',
     stage: 'Active Mandate',
     financialSummary: { netWorth: 6900000 },
@@ -50,7 +55,6 @@ vi.mock('../../lib/crm', () => ({
   setActiveCRMClient: vi.fn(),
 }));
 
-vi.mock('../../lib/personas', () => ({ PERSONAS: [] }));
 
 test('exposes a named, agent-operable active household picker', async () => {
   const agent = createAgent();
@@ -68,9 +72,8 @@ test('exposes a named, agent-operable active household picker', async () => {
 
   expect(result.ok, result.error?.message).toBe(true);
   expect(updateClient).toHaveBeenCalledWith({
-    name: 'Aarav Mehta',
-    email: 'aarav@example.com',
-    phone: '',
+    name: 'Mehta Household',
+    email: 'mehta@example.com',
   });
-  expect(showToast).toHaveBeenCalledWith('Active household set to Aarav Mehta', 'info');
+  expect(showToast).toHaveBeenCalledWith('Active household set to Mehta Household', 'info');
 });

@@ -145,8 +145,8 @@ export const Calculators = () => {
     <div className="pb-8">
       <PageHeader
         variant="compact"
-        title="Calculators & Simulation Tools"
-        description="Standalone, transparent calculators for every decision — quick what-if simulations before committing parameters to the master plan."
+        title="Calculators"
+        description="Quick calculations that don’t change the plan. Use them to test a number before you put it in."
       />
 
       {ActiveComponent ? (
@@ -270,7 +270,7 @@ export const Calculators = () => {
       <WorkflowFooter
         prev={{ path: '/ips', label: 'Investment Policy' }}
         next={{ path: '/reports', label: 'Documents & Reports' }}
-        stepIndicator="Financial Calculators & Modeling"
+        stepIndicator="Calculators"
       />
     </div>
   );

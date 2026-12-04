@@ -1,8 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, ClipboardList, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useCalculator } from '../context/CalculatorContext';
-import { useAuth } from '../context/AuthContext';
 import { computePlanHealthScore } from '../lib/planHealthScore';
 import { generatePlanRecommendations } from '../lib/recommendationEngine';
 import { isPlanEmpty } from '../lib/planState';
@@ -18,9 +17,6 @@ import { WorkflowFooter } from '../components/layout/WorkflowFooter';
 /** Review is an operating queue, not an executive dashboard. */
 export const Dashboard = () => {
   const { inputs, wealthResult, riskScore } = useCalculator();
-  const { user } = useAuth();
-  const [hour] = useState(() => new Date().getHours());
-  const greeting = greetingFor(hour, user?.fullName);
   const configured = wealthResult.isConfigured;
   const empty = isPlanEmpty(inputs);
   const planHealth = useMemo(
@@ -37,8 +33,8 @@ export const Dashboard = () => {
       <div className="space-y-8 pb-8">
         <PageHeader
           eyebrow="Review"
-          title="There is no household to review yet."
-          description="Create the relationship first. Planning, policy and the client dossier remain tied to that household."
+          title="Nothing to review yet"
+          description="Add a household to start. The plan, policy and dossier all belong to a household."
           actions={<Link to="/clients?add=1"><Button><Plus size={14} /> Add household</Button></Link>}
         />
         <EmptyState
@@ -54,9 +50,9 @@ export const Dashboard = () => {
   return (
     <div className="space-y-8 pb-8">
       <PageHeader
-        eyebrow={greeting}
-        title="Today’s meaningful follow-up."
-        description="Attention is ranked by client consequence, then by the next review or decision that needs to be recorded."
+        eyebrow={inputs.client.name?.trim() || 'Review'}
+        title="Attention queue"
+        description="Open items for this household, most important first."
         actions={<Link to="/clients"><Button variant="secondary">Open households <ArrowRight size={14} /></Button></Link>}
       />
 
@@ -80,14 +76,9 @@ export const Dashboard = () => {
       <WorkflowFooter
         prev={{ path: '/dossier', label: 'Client Dossier' }}
         next={{ path: '/clients', label: 'Households Directory' }}
-        stepIndicator="Chapter 05 / 05 — Review"
+        stepIndicator="Step 5 of 5 · Review"
       />
     </div>
   );
 };
 
-function greetingFor(hour: number, fullName?: string | null) {
-  const part = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const first = fullName?.trim().split(/\s+/)[0];
-  return first ? `${part}, ${first}` : part;
-}

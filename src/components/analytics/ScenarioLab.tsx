@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   FlaskConical,
@@ -25,20 +25,31 @@ import { FinancialMetric } from '../ui/FinancialMetric';
 import { EmptyState } from '../ui/EmptyState';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { useCalculator } from '../../context/CalculatorContext';
-import { runWealthEngine, type WealthEngineResult } from '../../lib/wealthEngine';
+import { expectedSipReturn, runWealthEngine, withReturnShift, type WealthEngineResult } from '../../lib/wealthEngine';
 import { requiredMonthlySIPForGoal } from '../../lib/goals';
+import { requiredRetirementCorpus } from '../../lib/calculators';
 import { formatCurrency, formatCurrencyCompact, formatPercent } from '../../lib/formatters';
 import { guardNumber, formatOrDash } from '../../lib/planState';
 import { cn } from '../../lib/utils';
-import type { MasterPlanInputs, RiskProfile } from '../../types';
+import type { AssumptionSet, MasterPlanInputs } from '../../types';
 
 type RailId = 'base' | 'conservative' | 'optimistic' | 'what-if' | 'stress';
+
+interface WhatIfState {
+  retirementAge: number;
+  monthlyInvestment: number;
+  stepUp: number;
+  inflation: number;
+  returnShift: number;
+  lifestyle: number;
+}
 
 interface RailEntry {
   id: RailId;
   label: string;
   description: string;
   scenarioInputs: MasterPlanInputs;
+  scenarioAssumptions: AssumptionSet;
   result: WealthEngineResult;
   editable?: boolean;
 }
@@ -53,34 +64,41 @@ const TOOLTIP_STYLE = {
   color: 'var(--color-ink)',
 };
 
-/** Low-simulation profile for side-by-side scenario evaluation (same
- *  approach as src/lib/scenarioLab.ts). */
-const fastProfile = {
-  profile: {
-    monteCarloSimulations: 80,
-    goalSuccessThreshold: 70,
-  } as unknown as RiskProfile,
-  score: 50,
-};
-
 const signedCompact = (v: number | null): string => {
   if (v === null) return '—';
   return `${v >= 0 ? '+' : ''}${formatCurrencyCompact(v)}`;
 };
 
 export const ScenarioLab = () => {
-  const { inputs, wealthResult, assumptions, updateInputs, showToast } = useCalculator();
+  const { inputs, wealthResult, planningAssumptions: assumptions, riskProfile, riskScore, updateInputs, showToast } = useCalculator();
+  // Scenarios run with the same risk profile (and so the same number of
+  // simulated paths) as the base plan, so differences are like-for-like.
+  const scenarioProfile = useMemo(() => ({ profile: riskProfile, score: riskScore }), [riskProfile, riskScore]);
   const configured = wealthResult.isConfigured;
 
-  // What-if model state — initialised from the live plan.
-  const [whatIf, setWhatIf] = useState(() => ({
+  // What-if model: every lever follows the live plan until the adviser moves
+  // its slider, so later plan edits are not hidden behind stale values.
+  const planWhatIf = useMemo<WhatIfState>(() => ({
     retirementAge: inputs.retirementAge,
     monthlyInvestment: inputs.sip.amount,
     stepUp: inputs.sip.stepUp,
     inflation: inputs.inflation,
     returnShift: 0,
     lifestyle: inputs.swp.monthlyNeedToday,
-  }));
+  }), [inputs.retirementAge, inputs.sip.amount, inputs.sip.stepUp, inputs.inflation, inputs.swp.monthlyNeedToday]);
+  const [whatIfEdits, setWhatIfEdits] = useState<Partial<WhatIfState>>({});
+  const whatIf = useMemo<WhatIfState>(() => ({ ...planWhatIf, ...whatIfEdits }), [planWhatIf, whatIfEdits]);
+  const setWhatIf = useCallback((update: (prev: WhatIfState) => WhatIfState) => {
+    setWhatIfEdits((edits) => {
+      const prev = { ...planWhatIf, ...edits };
+      const next = update(prev);
+      const changed: Partial<WhatIfState> = { ...edits };
+      (Object.keys(next) as (keyof WhatIfState)[]).forEach((key) => {
+        if (next[key] !== prev[key]) changed[key] = next[key];
+      });
+      return changed;
+    });
+  }, [planWhatIf]);
   const [whatIfName, setWhatIfName] = useState('What-if');
   const [isRenaming, setIsRenaming] = useState(false);
 
@@ -88,51 +106,41 @@ export const ScenarioLab = () => {
   const [preset, setPreset] = useState('market');
 
   const resetWhatIf = () => {
-    setWhatIf({
-      retirementAge: inputs.retirementAge,
-      monthlyInvestment: inputs.sip.amount,
-      stepUp: inputs.sip.stepUp,
-      inflation: inputs.inflation,
-      returnShift: 0,
-      lifestyle: inputs.swp.monthlyNeedToday,
-    });
+    setWhatIfEdits({});
     setPreset('market');
   };
 
-  const whatIfInputs = useMemo<MasterPlanInputs>(
-    () => ({
-      ...inputs,
-      retirementAge: whatIf.retirementAge,
-      inflation: whatIf.inflation,
-      sip: {
-        ...inputs.sip,
-        amount: whatIf.monthlyInvestment,
-        stepUp: whatIf.stepUp,
-        equityReturn: Math.max(1, inputs.sip.equityReturn + whatIf.returnShift),
-        debtReturn: Math.max(1, inputs.sip.debtReturn + whatIf.returnShift),
+  // The return slider moves every asset class (and the drawdown return) by
+  // the same number of points, through the engine's own return inputs.
+  const whatIfScenario = useMemo(() => {
+    const shift = whatIf.returnShift;
+    return withReturnShift(
+      {
+        ...inputs,
+        retirementAge: whatIf.retirementAge,
+        inflation: whatIf.inflation,
+        sip: { ...inputs.sip, amount: whatIf.monthlyInvestment, stepUp: whatIf.stepUp },
+        swp: { ...inputs.swp, monthlyNeedToday: whatIf.lifestyle },
       },
-      swp: { ...inputs.swp, monthlyNeedToday: whatIf.lifestyle },
-    }),
-    [inputs, whatIf],
-  );
+      assumptions,
+      { equity: shift, debt: shift, gold: shift, realestate: shift, liquid: shift, other: shift, postRetirement: shift },
+    );
+  }, [inputs, whatIf, assumptions]);
 
-  const railEntries = useMemo<RailEntry[]>(() => {
-    if (!configured) return [];
-
-    const conservativeInputs: MasterPlanInputs = {
-      ...inputs,
-      inflation: inputs.inflation + 1,
-      sip: {
-        ...inputs.sip,
-        equityReturn: Math.max(1, inputs.sip.equityReturn - 2.5),
-        debtReturn: Math.max(1, inputs.sip.debtReturn - 1),
-      },
-    };
-    const optimisticInputs: MasterPlanInputs = {
-      ...inputs,
-      inflation: Math.max(4, inputs.inflation - 0.5),
-      sip: { ...inputs.sip, equityReturn: inputs.sip.equityReturn + 2 },
-    };
+  // Fixed scenarios depend only on the plan; the what-if is computed apart so
+  // moving a slider re-runs one projection, not all four.
+  const fixedEntries = useMemo(() => {
+    if (!configured) return null;
+    const conservative = withReturnShift(
+      { ...inputs, inflation: inputs.inflation + 1 },
+      assumptions,
+      { equity: -2.5, debt: -1, postRetirement: -1.5 },
+    );
+    const optimistic = withReturnShift(
+      { ...inputs, inflation: Math.max(4, inputs.inflation - 0.5) },
+      assumptions,
+      { equity: 2, postRetirement: 1 },
+    );
     const stressInputs: MasterPlanInputs = {
       ...inputs,
       inflation: Math.max(inputs.inflation, 8),
@@ -140,40 +148,56 @@ export const ScenarioLab = () => {
         a.category === 'equity' ? { ...a, value: Math.round(a.value * 0.65) } : a,
       ),
     };
+    const conservativeEntry: RailEntry = {
+      id: 'conservative',
+      label: 'Conservative',
+      description: 'Equity returns 2.5pp and debt 1pp below plan, drawdown return 1.5pp lower, inflation 1pp higher.',
+      scenarioInputs: conservative.inputs,
+      scenarioAssumptions: conservative.assumptions,
+      result: runWealthEngine(conservative.inputs, conservative.assumptions, scenarioProfile),
+    };
+    const optimisticEntry: RailEntry = {
+      id: 'optimistic',
+      label: 'Optimistic',
+      description: 'Equity returns 2pp and drawdown return 1pp above plan, slightly lower inflation.',
+      scenarioInputs: optimistic.inputs,
+      scenarioAssumptions: optimistic.assumptions,
+      result: runWealthEngine(optimistic.inputs, optimistic.assumptions, scenarioProfile),
+    };
+    const stressEntry: RailEntry = {
+      id: 'stress',
+      label: 'Stress',
+      description: '35% equity drawdown at retirement plus 8% inflation.',
+      scenarioInputs: stressInputs,
+      scenarioAssumptions: assumptions,
+      result: runWealthEngine(stressInputs, assumptions, scenarioProfile),
+    };
+    return { conservativeEntry, optimisticEntry, stressEntry };
+  }, [configured, inputs, assumptions, scenarioProfile]);
 
+  const whatIfResult = useMemo(
+    () => (configured ? runWealthEngine(whatIfScenario.inputs, whatIfScenario.assumptions, scenarioProfile) : null),
+    [configured, whatIfScenario, scenarioProfile],
+  );
+
+  const railEntries = useMemo<RailEntry[]>(() => {
+    if (!fixedEntries || !whatIfResult) return [];
     return [
-      { id: 'base', label: 'Base', description: 'The current master plan, unmodified.', scenarioInputs: inputs, result: wealthResult },
-      {
-        id: 'conservative',
-        label: 'Conservative',
-        description: 'Returns 2.5pp below plan, inflation 1pp higher.',
-        scenarioInputs: conservativeInputs,
-        result: runWealthEngine(conservativeInputs, assumptions, fastProfile),
-      },
-      {
-        id: 'optimistic',
-        label: 'Optimistic',
-        description: 'Equity returns 2pp above plan, slightly lower inflation.',
-        scenarioInputs: optimisticInputs,
-        result: runWealthEngine(optimisticInputs, assumptions, fastProfile),
-      },
+      { id: 'base', label: 'Base', description: 'The current master plan, unmodified.', scenarioInputs: inputs, scenarioAssumptions: assumptions, result: wealthResult },
+      fixedEntries.conservativeEntry,
+      fixedEntries.optimisticEntry,
       {
         id: 'what-if',
         label: whatIfName,
         description: 'Manipulate the model directly — every slider re-runs the projection.',
-        scenarioInputs: whatIfInputs,
-        result: runWealthEngine(whatIfInputs, assumptions, fastProfile),
+        scenarioInputs: whatIfScenario.inputs,
+        scenarioAssumptions: whatIfScenario.assumptions,
+        result: whatIfResult,
         editable: true,
       },
-      {
-        id: 'stress',
-        label: 'Stress',
-        description: '35% equity drawdown at retirement plus 8% inflation.',
-        scenarioInputs: stressInputs,
-        result: runWealthEngine(stressInputs, assumptions, fastProfile),
-      },
+      fixedEntries.stressEntry,
     ];
-  }, [configured, inputs, wealthResult, assumptions, whatIfInputs, whatIfName]);
+  }, [fixedEntries, whatIfResult, inputs, assumptions, wealthResult, whatIfScenario, whatIfName]);
 
   const selected = railEntries.find(e => e.id === selectedId) ?? railEntries[0];
 
@@ -181,15 +205,12 @@ export const ScenarioLab = () => {
   const reference = useMemo(() => {
     const yearsToRet = Math.max(0, inputs.retirementAge - inputs.currentAge);
     const monthlyAtRet = inputs.swp.monthlyNeedToday * Math.pow(1 + inputs.inflation / 100, yearsToRet);
-    const annualGross = (monthlyAtRet * 12) / (1 - inputs.swp.taxRate / 100);
-    const postRet = inputs.swp.postRetirementReturn / 100;
-    const infl = inputs.inflation / 100;
-    const realReturn = (1 + postRet) / (1 + infl) - 1;
+    const taxFactor = 1 - inputs.swp.taxRate / 100;
     const distYears = Math.max(1, inputs.lifeExpectancy - inputs.retirementAge);
-    const required =
-      realReturn <= 0
-        ? annualGross * distYears
-        : (annualGross * (1 - Math.pow(1 + realReturn, -distYears))) / realReturn;
+    // Same convention as the Retirement page (withdraw at the start of each year).
+    const required = taxFactor > 0
+      ? requiredRetirementCorpus((monthlyAtRet * 12) / taxFactor, inputs.swp.postRetirementReturn, inputs.inflation, distYears)
+      : 0;
     return { required, yearsToRet };
   }, [inputs]);
 
@@ -208,9 +229,7 @@ export const ScenarioLab = () => {
       : formatOrDash(entry.result.depletionAge, v => `Age ${v}`);
     const gap = corpus === null ? null : corpus - reference.required;
     const yearsToRet = Math.max(0, retAge - entry.scenarioInputs.currentAge);
-    const blended =
-      (entry.scenarioInputs.sip.equitySplit * entry.scenarioInputs.sip.equityReturn +
-        entry.scenarioInputs.sip.debtSplit * entry.scenarioInputs.sip.debtReturn) / 100;
+    const blended = expectedSipReturn(entry.scenarioInputs, entry.scenarioAssumptions);
     const sipNeeded =
       gap !== null && gap < 0 && yearsToRet > 0
         ? Math.round(requiredMonthlySIPForGoal(-gap, yearsToRet, blended))
@@ -226,9 +245,18 @@ export const ScenarioLab = () => {
     [selected],
   );
 
+  // Only the plan's own levers are written back. Return shifts and the stress
+  // drawdown are market views used for comparison; writing them would alter
+  // the household's recorded holdings.
   const handleApply = (entry: RailEntry) => {
-    updateInputs(entry.scenarioInputs);
-    showToast(`Applied "${entry.label}" to the master plan.`, 'success');
+    const s = entry.scenarioInputs;
+    updateInputs({
+      retirementAge: s.retirementAge,
+      inflation: s.inflation,
+      sip: { ...inputs.sip, amount: s.sip.amount, stepUp: s.sip.stepUp },
+      swp: { ...inputs.swp, monthlyNeedToday: s.swp.monthlyNeedToday },
+    });
+    showToast(`Applied "${entry.label}" to the master plan (retirement age, inflation, SIP and lifestyle). Market return views are not saved to the plan.`, 'success');
   };
 
   const handlePreset = (value: string) => {

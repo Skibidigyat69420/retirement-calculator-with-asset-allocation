@@ -135,7 +135,7 @@ export const AssumptionsStep = ({
         className="mt-8"
       >
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-px overflow-hidden rounded-md border border-border bg-border">
-          <div className="bg-raised px-4 py-3"><span className="block text-[10px] font-mono uppercase tracking-wide text-muted">Planning base</span><strong className="mt-1 block text-sm text-ink">INR</strong></div>
+          <div className="bg-raised px-4 py-3"><span className="block text-[10px] font-mono text-muted">Planning base</span><strong className="mt-1 block text-sm text-ink">INR</strong></div>
           <div className="bg-raised px-4 py-3">
             <Select
               layout="inline"
@@ -145,8 +145,8 @@ export const AssumptionsStep = ({
               options={currencyOptions}
             />
           </div>
-          <div className="bg-raised px-4 py-3"><span className="block text-[10px] font-mono uppercase tracking-wide text-muted">Coverage</span><strong className="mt-1 block text-sm text-ink">{fxCurrencyCount} currencies</strong></div>
-          <div className="bg-raised px-4 py-3"><span className="block text-[10px] font-mono uppercase tracking-wide text-muted">Reference date</span><strong className="mt-1 block text-sm text-ink">{fxAsOf}</strong></div>
+          <div className="bg-raised px-4 py-3"><span className="block text-[10px] font-mono text-muted">Coverage</span><strong className="mt-1 block text-sm text-ink">{fxCurrencyCount} currencies</strong></div>
+          <div className="bg-raised px-4 py-3"><span className="block text-[10px] font-mono text-muted">Reference date</span><strong className="mt-1 block text-sm text-ink">{fxAsOf}</strong></div>
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted">
           Output currency updates immediately and is saved with this plan. Source: {fxSource}{assumptions.fxStale ? ' (last available rate set).' : '.'} Rates are daily reference rates, not executable trading quotes.

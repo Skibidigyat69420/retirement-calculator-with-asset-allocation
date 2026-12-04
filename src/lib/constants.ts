@@ -20,12 +20,12 @@ export const COLORS = {
 };
 
 export const ASSET_COLORS: Record<AssetCategory, string> = {
-  equity: '#111111',
-  debt: '#3A3A3A',
-  gold: '#626262',
-  realestate: '#898989',
-  liquid: '#B0B0B0',
-  other: '#D6D6D6',
+  equity: 'var(--color-asset-equity)',
+  debt: 'var(--color-asset-debt)',
+  gold: 'var(--color-asset-gold)',
+  realestate: 'var(--color-asset-realestate)',
+  liquid: 'var(--color-asset-liquid)',
+  other: 'var(--color-asset-other)',
 };
 
 export const ASSET_LABELS: Record<AssetCategory, string> = {
