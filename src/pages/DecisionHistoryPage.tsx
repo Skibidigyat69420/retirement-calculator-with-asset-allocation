@@ -69,7 +69,7 @@ export const DecisionHistoryPage = () => {
   const clientLabel = inputs.client?.name?.trim() || 'Active household';
 
   return (
-    <div className="space-y-8">
+    <div className="decision-history-workspace space-y-8">
       <PageHeader
         eyebrow={clientLabel}
         title="Decision history"
@@ -77,7 +77,7 @@ export const DecisionHistoryPage = () => {
       />
 
       {decisionHistory.length > 1 && wealthResult.isConfigured && (
-        <section className="rounded-lg border border-border bg-raised shadow-card">
+        <section className="decision-history-timeline rounded-lg border border-border bg-raised shadow-card">
           <div className="px-5 md:px-6 pt-5">
             <SectionHeader
               title="Decision activity timeline"

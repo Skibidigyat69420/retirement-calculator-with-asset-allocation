@@ -142,9 +142,10 @@ export const Allocation = () => {
   const horizonYears = guardNumber(inputs.lifeExpectancy - inputs.currentAge);
 
   return (
-    <div className="space-y-8 pb-8">
+    <div className="allocation-workspace space-y-8 pb-8">
       <PageHeader
         title="Allocation"
+        eyebrow="Portfolio construction"
         description="Current holdings against the policy target, the glide path, and the trades needed to rebalance."
       />
 
@@ -157,7 +158,7 @@ export const Allocation = () => {
       )}
 
       {/* Empirical market calibration — quiet status strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface px-4 py-3">
+      <div className="allocation-calibration flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface px-4 py-3">
         <div className="flex items-center gap-3 min-w-0">
           <span className="w-1.5 h-1.5 rounded-full bg-positive shrink-0" aria-hidden="true" />
           <div className="min-w-0">
@@ -171,6 +172,14 @@ export const Allocation = () => {
           </div>
         </div>
       </div>
+
+      {hasPortfolio && (
+        <section className="allocation-decision-brief" aria-label="Allocation decision summary">
+          <div><span>Policy alignment</span><strong>{maxDrift <= 5 ? 'Within corridor' : `${maxDrift.toFixed(1)} pts adrift`}</strong><p>{maxDrift <= 5 ? 'Current holdings remain close to the strategic target.' : 'Review the largest sleeve deviations before the next client meeting.'}</p></div>
+          <div><span>Rebalance programme</span><strong>{formatCurrencyCompact(totalBuys)} to buy</strong><p>{formatCurrencyCompact(totalSells)} in offsetting sales across the proposed tickets.</p></div>
+          <div><span>Planning horizon</span><strong>{horizonYears === null ? '—' : `${Math.round(horizonYears)} years`}</strong><p>Target weights progress with the client’s selected glide path.</p></div>
+        </section>
+      )}
 
       {!hasPortfolio ? (
         <EmptyState
@@ -186,7 +195,7 @@ export const Allocation = () => {
       ) : (
         <>
           {/* Topline metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="allocation-summary grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCard
               label="Current equity"
               value={formatOrDash(wealthResult.currentAllocation.equity * 100, (v) => formatPercent(v, 0))}
@@ -250,7 +259,7 @@ export const Allocation = () => {
           )}
 
           {/* Policy targets + projected evolution */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="allocation-policy-grid grid grid-cols-1 lg:grid-cols-3 gap-6">
             <TargetPolicyEditor
               drawerOpen={targetDrawerOpen}
               onDrawerOpen={() => setTargetDrawerOpen(true)}
@@ -281,7 +290,7 @@ export const Allocation = () => {
           />
 
           {/* Glide path reference */}
-          <section className="rounded-lg border border-border bg-raised shadow-card p-5 md:p-6" aria-label="Glide path reference">
+          <section className="allocation-glide-path rounded-lg border border-border bg-raised shadow-card p-5 md:p-6" aria-label="Glide path reference">
             <SectionHeader
               title="Glide Path Reference"
               description="The baseline strategic glide path tapers equity exposure approaching retirement, shifting toward capital preservation and liquidity."
@@ -322,7 +331,7 @@ export const Allocation = () => {
 
       {/* Policy targets remain editable without a portfolio */}
       {!hasPortfolio && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="allocation-empty-policy grid grid-cols-1 lg:grid-cols-3 gap-6">
           <TargetPolicyEditor
             drawerOpen={targetDrawerOpen}
             onDrawerOpen={() => setTargetDrawerOpen(true)}

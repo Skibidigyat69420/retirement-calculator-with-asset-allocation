@@ -57,6 +57,7 @@ const STAGES: ClientMeetingStageInfo[] = [
       { id: 'm3-allocation', label: 'Strategic Asset Allocation Targets (SAA)', completed: false, route: '/allocation' },
       { id: 'm3-waterfall', label: 'Household Cash Surplus Funding Waterfall', completed: false, route: '/goal' },
       { id: 'm3-transition', label: 'Portfolio Transition & Tax Drag Calculation', completed: false, route: '/allocation' },
+      { id: 'm3-rebalance', label: 'Rebalancing Triggers & Governance Cadence', completed: false, route: '/allocation' },
     ],
     keyOutputs: ['Target Policy Allocation', 'Funding Waterfall Plan', 'Trade Execution Ticket Sheet'],
   },
@@ -174,9 +175,9 @@ export const ClientMeetingWorkflow = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="meeting-workspace space-y-6">
       {/* Client command header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-lg border border-border bg-surface px-5 py-4">
+      <div className="meeting-command-panel flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-lg border border-border bg-surface px-5 py-4">
         <div className="flex items-center gap-3.5 min-w-0">
           <span className="shrink-0 p-2 rounded-md border border-border bg-raised text-muted">
             <UserRound size={18} strokeWidth={1.6} aria-hidden="true" />
@@ -203,7 +204,7 @@ export const ClientMeetingWorkflow = () => {
       </div>
 
       {/* Stage rail */}
-      <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Meeting stages">
+      <ol className="meeting-stage-rail grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Meeting stages">
         {STAGES.map((stage) => {
           const stat = stageStats.find((s) => s.stage.id === stage.id)!;
           const isCurrent = stage.id === meetingState.currentStage;
@@ -217,7 +218,7 @@ export const ClientMeetingWorkflow = () => {
                 onClick={() => handleStageSelect(stage.id)}
                 aria-current={isSelected ? 'step' : undefined}
                 className={cn(
-                  'w-full h-full p-4 rounded-md border text-left transition-colors duration-150 cursor-pointer',
+                  'meeting-stage w-full h-full p-4 rounded-md border text-left transition-colors duration-150 cursor-pointer',
                   isSelected
                     ? 'bg-raised border-border-strong shadow-card'
                     : 'bg-surface border-border hover:border-border-strong',
@@ -261,7 +262,7 @@ export const ClientMeetingWorkflow = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Stage agenda */}
-        <div className="lg:col-span-2 rounded-lg border border-border bg-raised shadow-card">
+        <div className="meeting-agenda lg:col-span-2 rounded-lg border border-border bg-raised shadow-card">
           <div className="flex items-start justify-between gap-3 px-5 md:px-6 pt-5 pb-4 border-b border-border">
             <div className="min-w-0">
               <div className="text-xs font-medium text-muted">{activeStage.name} agenda</div>
@@ -331,7 +332,7 @@ export const ClientMeetingWorkflow = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="rounded-lg border border-border bg-surface p-5"
+              className="meeting-context rounded-lg border border-border bg-surface p-5"
             >
               <div className="flex items-center gap-2">
                 <MessageSquareText size={15} strokeWidth={1.6} className="text-muted" aria-hidden="true" />
@@ -360,7 +361,7 @@ export const ClientMeetingWorkflow = () => {
           </AnimatePresence>
 
           {/* Per-stage notes */}
-          <div className="rounded-lg border border-border bg-raised shadow-card p-5">
+          <div className="meeting-notes rounded-lg border border-border bg-raised shadow-card p-5">
             <div className="flex items-center justify-between gap-3">
               <h4 className="flex items-center gap-2 text-[13px] font-semibold tracking-tight text-ink">
                 <FileText size={15} strokeWidth={1.6} className="text-muted" aria-hidden="true" />
@@ -392,7 +393,7 @@ export const ClientMeetingWorkflow = () => {
       </div>
 
       {/* Next actions */}
-      <div className="rounded-lg border border-border bg-surface px-5 py-4">
+      <div className="meeting-next-actions rounded-lg border border-border bg-surface px-5 py-4">
         <div className="flex items-baseline justify-between gap-3">
           <h4 className="text-[13px] font-semibold tracking-tight text-ink">Next actions</h4>
           <span className="font-mono text-[11px] tabular-nums text-faint">

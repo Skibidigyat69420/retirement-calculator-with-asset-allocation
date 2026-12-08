@@ -40,22 +40,22 @@ export function MasterPlanHorizontalStepper({
   const activeIndex = PLAN_STEPS.findIndex((s) => s.id === activeStep);
 
   return (
-    <div className="w-full mb-8">
+    <section className="plan-journey mb-8" aria-label="Master Plan journey">
       {/* Top progress indicator bar */}
-      <div className="flex items-center justify-between text-xs text-muted mb-2 px-1">
-        <span className="font-medium">
-          Step {activeIndex + 1} of {PLAN_STEPS.length}:{' '}
-          <strong className="text-ink">{PLAN_STEPS[activeIndex]?.label}</strong>
-        </span>
-        <span className="font-mono text-xs font-medium text-muted">
-          {completedCount}/{PLAN_STEPS.length} Completed ({progressPercent}%)
+      <div className="plan-journey__header">
+        <div>
+          <span className="eyebrow">Plan journey</span>
+          <p>Step {activeIndex + 1} of {PLAN_STEPS.length} · <strong>{PLAN_STEPS[activeIndex]?.label}</strong></p>
+        </div>
+        <span className="plan-journey__completion" aria-label={`${completedCount} of ${PLAN_STEPS.length} steps completed`}>
+          {progressPercent}% ready
         </span>
       </div>
 
       {/* Thin continuous horizontal progress bar */}
-      <div className="w-full h-1 bg-sunken rounded-full overflow-hidden mb-4 border border-border/50">
+      <div className="plan-journey__track" aria-hidden="true">
         <div
-          className="h-full bg-accent transition-all duration-300 ease-out"
+          className="plan-journey__fill"
           style={{ width: `${Math.max(5, progressPercent)}%` }}
         />
       </div>
@@ -63,9 +63,9 @@ export function MasterPlanHorizontalStepper({
       {/* Horizontal step buttons */}
       <nav
         aria-label="Master Plan Progress"
-        className="w-full overflow-x-auto pb-1 scrollbar-none border border-border rounded-xl bg-surface/90 shadow-card"
+        className="plan-journey__steps"
       >
-        <ol className="flex items-stretch min-w-[760px] divide-x divide-border/70">
+          <ol className="flex items-stretch min-w-[760px]">
           {PLAN_STEPS.map((step) => {
             const isActive = activeStep === step.id;
             const complete = isStepComplete(step.id);
@@ -78,26 +78,23 @@ export function MasterPlanHorizontalStepper({
                   onClick={() => onSelectStep(step.id)}
                   aria-current={isActive ? 'step' : undefined}
                   className={cn(
-                    'w-full h-full text-left p-3.5 flex flex-col justify-between transition-all duration-150 cursor-pointer group relative',
+                    'plan-journey__step w-full h-full text-left p-3.5 flex flex-col justify-between transition-all duration-150 cursor-pointer group relative',
                     isActive
-                      ? 'bg-accent-soft/40 text-ink shadow-inner'
-                      : 'hover:bg-sunken text-muted hover:text-ink',
+                      ? 'is-active text-ink'
+                      : 'text-muted hover:text-ink',
                   )}
                 >
                   {/* Active top accent bar */}
                   {isActive && (
-                    <span className="absolute top-0 left-0 right-0 h-0.5 bg-accent" />
+                    <span className="plan-journey__active-rule" />
                   )}
 
                   <div className="flex items-center justify-between gap-1 mb-2">
                     <span
                       className={cn(
                         'w-5 h-5 rounded-full flex items-center justify-center text-xs font-mono font-semibold border transition-colors',
-                        complete && !isActive
-                          ? 'bg-positive-soft border-positive/40 text-positive'
-                          : isActive
-                            ? 'bg-accent text-white border-accent shadow-xs'
-                            : 'bg-sunken border-border text-muted group-hover:border-border-strong group-hover:text-ink',
+                        'plan-journey__marker',
+                        complete && !isActive ? 'is-complete' : isActive ? 'is-active' : '',
                       )}
                     >
                       {complete && !isActive ? (
@@ -111,7 +108,7 @@ export function MasterPlanHorizontalStepper({
                       strokeWidth={isActive ? 2 : 1.6}
                       className={cn(
                         'shrink-0 transition-colors',
-                        isActive ? 'text-accent-strong' : 'text-faint group-hover:text-muted',
+                        isActive ? 'text-ink' : 'text-faint group-hover:text-muted',
                       )}
                     />
                   </div>
@@ -120,7 +117,7 @@ export function MasterPlanHorizontalStepper({
                     <span
                       className={cn(
                         'block text-xs leading-tight truncate',
-                        isActive ? 'font-semibold text-accent-strong' : 'font-medium text-ink/90',
+                        isActive ? 'font-semibold text-ink' : 'font-medium text-ink/90',
                       )}
                     >
                       {step.label}
@@ -135,6 +132,6 @@ export function MasterPlanHorizontalStepper({
           })}
         </ol>
       </nav>
-    </div>
+    </section>
   );
 }

@@ -235,8 +235,8 @@ export const ProfileStep = ({
   const monthlyIncomeTotal = Math.round(annualIncomeFromSources(incomeSources) / 12);
 
   return (
-    <div>
-      <div className="py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60 mb-6">
+    <div className="profile-workspace">
+      <div className="form-step-header py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60 mb-6">
         <div>
           <h2 className="text-lg font-semibold text-ink">Client and household</h2>
           <p className="text-xs text-muted max-w-prose mt-0.5">

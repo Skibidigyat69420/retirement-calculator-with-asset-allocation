@@ -205,8 +205,8 @@ export const CashflowsStep = ({
   const isSustainable = requiredCorpus > 0 && corpusGap >= 0;
 
   return (
-    <div>
-      <div className="py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60 mb-6">
+    <div className="cashflow-workspace">
+      <div className="form-step-header py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60 mb-6">
         <div>
           <h2 className="text-lg font-semibold text-ink">Household Cashflow Dynamics</h2>
           <p className="text-xs text-muted max-w-prose mt-0.5">
@@ -214,6 +214,29 @@ export const CashflowsStep = ({
           </p>
         </div>
       </div>
+
+      <section className="cashflow-brief" aria-label="Cashflow position">
+        <div>
+          <span>Monthly income</span>
+          <strong>{formatOutput(monthlyIncome)}</strong>
+          <small>Across all recorded sources</small>
+        </div>
+        <div>
+          <span>Household spend</span>
+          <strong>{formatOutput(monthlyHouseholdSpendInr)}</strong>
+          <small>Living costs and included EMIs</small>
+        </div>
+        <div>
+          <span>Monthly surplus</span>
+          <strong className={monthlySavingsSurplus >= 0 ? 'text-positive' : 'text-negative'}>{formatOutput(monthlySavingsSurplus)}</strong>
+          <small>{monthlyIncome > 0 ? `${savingsRate.toFixed(1)}% of income` : 'Add income to calculate'}</small>
+        </div>
+        <div>
+          <span>Retirement outlook</span>
+          <strong className={requiredCorpus > 0 && isSustainable ? 'text-positive' : 'text-warning'}>{requiredCorpus > 0 ? (isSustainable ? 'Funded' : 'Review gap') : 'Not modelled'}</strong>
+          <small>{requiredCorpus > 0 ? `Target ${formatOutput(requiredCorpus)}` : 'Set an SWP need to model'}</small>
+        </div>
+      </section>
 
       <FormSection
         index="01"

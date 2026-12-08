@@ -107,36 +107,36 @@
    tabular numbers everywhere. Structure comes from hairlines and spacing;
    colour is reserved for actions and for the meaning of a number. */
 :root {
-  --color-canvas: #F5F4F0;
-  --color-background: #F5F4F0;
-  --color-surface: #FFFFFF;
+  --color-canvas: #F9F1E5;
+  --color-background: #F9F1E5;
+  --color-surface: #FFFDF9;
   --color-raised: #FFFFFF;
-  --color-sunken: #EFEEE9;
-  --color-inset: #E9E7E1;
+  --color-sunken: #F1E7D8;
+  --color-inset: #E9DDCD;
   --color-elevated: #FFFFFF;
-  --color-rail: #EEEDE7;
-  --color-deep: #1B1F23;
-  --color-inkfill: #1B1F23;
-  --color-on-inkfill: #FFFFFF;
-  --color-overlay: rgba(20, 22, 24, 0.45);
+  --color-rail: #F3E9DC;
+  --color-deep: #000000;
+  --color-inkfill: #000000;
+  --color-on-inkfill: #F9F1E5;
+  --color-overlay: rgba(0, 0, 0, 0.42);
 
-  --color-border: #E1DED6;
-  --color-border-strong: #CBC7BD;
-  --color-border-subtle: #ECEAE4;
+  --color-border: #D9CCBD;
+  --color-border-strong: #BEB1A2;
+  --color-border-subtle: #EAE0D4;
 
-  --color-ink: #1B1F23;
-  --color-ink-soft: #3B4148;
-  --color-muted: #62686E;
-  --color-faint: #8B9095;
+  --color-ink: #000000;
+  --color-ink-soft: #34302C;
+  --color-muted: #65707A;
+  --color-faint: #8D969E;
 
-  --color-accent: #1E5A4B;
-  --color-accent-strong: #154537;
-  --color-accent-soft: #E2EDE8;
-  --color-accent-softer: #F0F5F3;
+  --color-accent: #000000;
+  --color-accent-strong: #27221E;
+  --color-accent-soft: #EAE0D4;
+  --color-accent-softer: #F5EDE2;
 
-  --color-brass: #95703F;
-  --color-brass-strong: #74552C;
-  --color-brass-soft: #F3ECE0;
+  --color-brass: #A66E44;
+  --color-brass-strong: #79502F;
+  --color-brass-soft: #F5E6D7;
 
   --color-positive: #2D7650;
   --color-positive-soft: #E3F0E8;
@@ -147,9 +147,9 @@
   --color-info: #2E5C82;
   --color-info-soft: #E5EDF4;
 
-  --color-focus-ring: #1E5A4B;
-  --color-navy: #1B1F23;
-  --color-navy-dark: #1B1F23;
+  --color-focus-ring: #000000;
+  --color-navy: #000000;
+  --color-navy-dark: #000000;
 
   --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --font-display: "Source Serif 4", Georgia, "Times New Roman", serif;
@@ -183,56 +183,56 @@
 }
 
 .dark {
-  --color-canvas: #141618;
-  --color-background: #141618;
-  --color-surface: #1B1E21;
-  --color-raised: #202427;
-  --color-sunken: #111315;
-  --color-inset: #0E1012;
-  --color-elevated: #262A2E;
-  --color-rail: #111315;
-  --color-deep: #ECEDEA;
-  --color-inkfill: #ECEDEA;
-  --color-on-inkfill: #141618;
-  --color-overlay: rgba(0, 0, 0, 0.6);
+  --color-canvas: #1C1715;
+  --color-background: #1C1715;
+  --color-surface: #241E1B;
+  --color-raised: #2C2521;
+  --color-sunken: #171210;
+  --color-inset: #120E0C;
+  --color-elevated: #322A26;
+  --color-rail: #171210;
+  --color-deep: #F9F1E5;
+  --color-inkfill: #F9F1E5;
+  --color-on-inkfill: #1C1715;
+  --color-overlay: rgba(10, 7, 6, 0.68);
 
-  --color-border: #2D3236;
-  --color-border-strong: #41474C;
-  --color-border-subtle: #23272A;
+  --color-border: #403530;
+  --color-border-strong: #5C4C45;
+  --color-border-subtle: #302721;
 
-  --color-ink: #ECEDEA;
-  --color-ink-soft: #CACDC9;
-  --color-muted: #9CA19F;
-  --color-faint: #747A78;
+  --color-ink: #F9F1E5;
+  --color-ink-soft: #E0D2C2;
+  --color-muted: #AEA29A;
+  --color-faint: #817670;
 
-  --color-accent: #6DB39A;
-  --color-accent-strong: #93CBB5;
-  --color-accent-soft: rgba(109, 179, 154, 0.15);
-  --color-accent-softer: rgba(109, 179, 154, 0.07);
+  --color-accent: #E2A9C9;
+  --color-accent-strong: #F0BED8;
+  --color-accent-soft: rgba(226, 169, 201, 0.16);
+  --color-accent-softer: rgba(226, 169, 201, 0.08);
 
-  --color-brass: #D2B07D;
-  --color-brass-strong: #E4C99F;
-  --color-brass-soft: rgba(210, 176, 125, 0.13);
+  --color-brass: #E5B47D;
+  --color-brass-strong: #F0C89A;
+  --color-brass-soft: rgba(229, 180, 125, 0.14);
 
-  --color-positive: #7CC49A;
-  --color-positive-soft: rgba(124, 196, 154, 0.13);
-  --color-negative: #EE928B;
-  --color-negative-soft: rgba(238, 146, 139, 0.13);
-  --color-warning: #E2B572;
-  --color-warning-soft: rgba(226, 181, 114, 0.13);
-  --color-info: #8FB9DA;
-  --color-info-soft: rgba(143, 185, 218, 0.13);
+  --color-positive: #9CCFA7;
+  --color-positive-soft: rgba(156, 207, 167, 0.14);
+  --color-negative: #F29B92;
+  --color-negative-soft: rgba(242, 155, 146, 0.14);
+  --color-warning: #F0C47B;
+  --color-warning-soft: rgba(240, 196, 123, 0.14);
+  --color-info: #9EBBE5;
+  --color-info-soft: rgba(158, 187, 229, 0.14);
 
-  --color-focus-ring: #93CBB5;
-  --color-navy: #ECEDEA;
-  --color-navy-dark: #ECEDEA;
+  --color-focus-ring: #E2A9C9;
+  --color-navy: #F9F1E5;
+  --color-navy-dark: #F9F1E5;
 
-  --color-asset-equity: #6DB39A;
-  --color-asset-debt: #84AED2;
-  --color-asset-gold: #D2B07D;
-  --color-asset-realestate: #D09378;
-  --color-asset-liquid: #A8CEC1;
-  --color-asset-other: #6E7371;
+  --color-asset-equity: #9CCFA7;
+  --color-asset-debt: #9EBBE5;
+  --color-asset-gold: #E5B47D;
+  --color-asset-realestate: #E6987E;
+  --color-asset-liquid: #D0B4D8;
+  --color-asset-other: #817670;
 
   --shadow-card: none;
   --shadow-card-hover: none;
@@ -322,8 +322,9 @@
   input:focus,
   select:focus,
   textarea:focus {
-    border-color: var(--color-accent);
-    box-shadow: 0 0 0 3px var(--color-accent-soft);
+    border-color: var(--color-border);
+    box-shadow: none;
+    background-color: color-mix(in srgb, var(--color-raised) 92%, var(--color-accent-softer));
     outline: none;
   }
   input::placeholder,
@@ -586,8 +587,9 @@
     border-color: var(--color-border-strong);
   }
   .input:focus {
-    border-color: var(--color-accent);
-    box-shadow: 0 0 0 3px var(--color-accent-soft);
+    border-color: var(--color-border);
+    box-shadow: none;
+    background-color: color-mix(in srgb, var(--color-raised) 92%, var(--color-accent-softer));
     outline: none;
   }
   .input:disabled {

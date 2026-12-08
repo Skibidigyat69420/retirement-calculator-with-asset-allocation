@@ -6,7 +6,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './lib/theme';
 import { Layout } from './components/layout/Layout';
 import { Skeleton } from './components/Skeleton';
-import { LogoMark } from './components/layout/BrandMark';
+import { BrandLogo } from './components/layout/BrandMark';
 
 import { AuthPage } from './pages/AuthPage';
 import { OnboardingPage } from './pages/OnboardingPage';
@@ -155,7 +155,7 @@ function AuthenticatedApplication() {
     return (
       <div className="min-h-screen grid place-items-center bg-canvas text-muted" aria-busy="true">
         <motion.div className="flex flex-col items-center gap-4" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}>
-          <motion.span animate={{ scale: [1, 1.06, 1] }} transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}><LogoMark size={40} /></motion.span>
+          <motion.span animate={{ scale: [1, 1.025, 1] }} transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}><BrandLogo surface="on-light" height={34} /></motion.span>
           <span className="text-sm">Restoring your secure workspace…</span>
         </motion.div>
       </div>

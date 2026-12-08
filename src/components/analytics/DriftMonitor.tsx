@@ -42,9 +42,9 @@ export const DriftMonitor = ({ rows, maxDrift, rebalancingSim, tradeImpactData }
         : 'Portfolio is well balanced — every asset class is within ±5% of its strategic policy weight.';
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div className="allocation-drift grid grid-cols-1 lg:grid-cols-2 gap-6">
       {/* Policy drift monitor */}
-      <section className="rounded-lg border border-border bg-raised shadow-card p-5 md:p-6" aria-label="Policy drift monitor">
+      <section className="allocation-drift__monitor rounded-lg border border-border bg-raised shadow-card p-5 md:p-6" aria-label="Policy drift monitor">
         <SectionHeader title="Policy Drift Monitor" description={driftNarrative} />
         <div role="img" aria-label={`Diverging bar chart of current versus target allocation per asset class. Maximum drift is ${maxDrift.toFixed(1)} percentage points.`}>
           <div className="space-y-3">
@@ -116,7 +116,7 @@ export const DriftMonitor = ({ rows, maxDrift, rebalancingSim, tradeImpactData }
       </section>
 
       {/* Trade impact estimate */}
-      <section className="rounded-lg border border-border bg-raised shadow-card p-5 md:p-6" aria-label="Rebalance trade impact estimate">
+      <section className="allocation-drift__impact rounded-lg border border-border bg-raised shadow-card p-5 md:p-6" aria-label="Rebalance trade impact estimate">
         <SectionHeader
           title="Trade Impact Estimate"
           description={

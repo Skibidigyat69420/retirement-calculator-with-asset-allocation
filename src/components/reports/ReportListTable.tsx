@@ -126,7 +126,7 @@ export const ReportListTable = ({
   onRestore,
 }: ReportListTableProps) => {
   return (
-    <div className="border border-border rounded-lg bg-raised overflow-hidden">
+    <div className="report-list-table border border-border rounded-lg bg-raised overflow-hidden">
       <div className="overflow-x-auto" role="region" aria-label="Reports table" tabIndex={0}>
         <table className="w-full min-w-[760px] text-sm">
           <thead>

@@ -19,8 +19,60 @@ const CURRENCY_LOCALES: Record<string, string> = {
   CAD: 'en-CA', CHF: 'de-CH',
 };
 
-export const getCurrencySymbol = (code: string): string =>
-  CURRENCY_SYMBOLS[code] ?? code + ' ';
+export const getCurrencySymbol = (code: string): string => {
+  if (CURRENCY_SYMBOLS[code]) return CURRENCY_SYMBOLS[code];
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' })
+      .formatToParts(0)
+      .find((part) => part.type === 'currency')?.value ?? `${code} `;
+  } catch { return `${code} `; }
+};
+
+export interface CurrencyMetadata {
+  code: string;
+  label: string;
+  symbol: string;
+  flag: string;
+  region: string | null;
+  country: string;
+  kind: 'fiat' | 'shared' | 'instrument';
+}
+
+const COUNTRY_CODE_OVERRIDES: Record<string, string> = {
+  EUR: 'EU', GBP: 'GB', CHF: 'CH', XAF: 'CM', XOF: 'SN', XCD: 'AG', XPF: 'PF', XCG: 'CW', XDR: 'UN',
+};
+const SHARED_CURRENCIES = new Set(['XAF', 'XOF', 'XCD', 'XPF', 'XCG', 'XDR']);
+const NON_COUNTRY_CODES = new Set(['ADA', 'APT', 'ARB', 'AXS', 'BCH', 'BTC', 'CHZ', 'CRV', 'DOT', 'ENA', 'ETC', 'ETH', 'FIL', 'ICP', 'LTC', 'POL', 'SNX', 'SOL', 'SUI', 'UNI', 'XAG', 'XAU', 'XLM', 'XPD', 'XPT', 'XRP', 'XTZ', 'ZEC']);
+
+const displayName = (type: 'currency' | 'region', code: string): string | null => {
+  try { return new Intl.DisplayNames(['en'], { type }).of(code) ?? null; } catch { return null; }
+};
+
+const flagFromRegion = (region: string): string => {
+  if (!/^[A-Z]{2}$/.test(region)) return '🌐';
+  return String.fromCodePoint(...[...region].map((letter) => 0x1F1A5 + letter.charCodeAt(0)));
+};
+
+/** Resolves a live FX code to a country flag and readable label. ISO national
+ * currency codes normally start with their ISO 3166 country code (INR → IN).
+ * Multi-country currencies and crypto/metals are deliberately labelled rather
+ * than being given a misleading national flag. */
+export const getCurrencyMetadata = (rawCode: string): CurrencyMetadata => {
+  const code = rawCode.toUpperCase();
+  const kind = NON_COUNTRY_CODES.has(code) ? 'instrument' : SHARED_CURRENCIES.has(code) ? 'shared' : 'fiat';
+  if (kind === 'instrument') return { code, label: displayName('currency', code) ?? code, symbol: getCurrencySymbol(code).trim(), flag: '◈', region: null, country: 'Digital asset / metal', kind };
+  if (kind === 'shared') return { code, label: displayName('currency', code) ?? code, symbol: getCurrencySymbol(code).trim(), flag: '🌍', region: null, country: 'Multi-country currency', kind };
+  const region = COUNTRY_CODE_OVERRIDES[code] ?? code.slice(0, 2);
+  return {
+    code,
+    label: displayName('currency', code) ?? code,
+    symbol: getCurrencySymbol(code).trim(),
+    flag: flagFromRegion(region),
+    region,
+    country: displayName('region', region) ?? 'Country / region',
+    kind,
+  };
+};
 
 export const formatCurrency = (
   val: any,
@@ -134,15 +186,15 @@ export const parseCurrencyInput = (val: string): number => {
 };
 
 /** Available currencies for dropdown selectors */
-export const SUPPORTED_CURRENCIES: { code: SupportedCurrency; label: string; symbol: string }[] = [
-  { code: 'INR', label: 'Indian Rupee', symbol: '₹' },
-  { code: 'USD', label: 'US Dollar', symbol: '$' },
-  { code: 'EUR', label: 'Euro', symbol: '€' },
-  { code: 'GBP', label: 'British Pound', symbol: '£' },
-  { code: 'SGD', label: 'Singapore Dollar', symbol: 'S$' },
-  { code: 'AED', label: 'UAE Dirham', symbol: 'د.إ' },
-  { code: 'JPY', label: 'Japanese Yen', symbol: '¥' },
-  { code: 'AUD', label: 'Australian Dollar', symbol: 'A$' },
-  { code: 'CAD', label: 'Canadian Dollar', symbol: 'C$' },
-  { code: 'CHF', label: 'Swiss Franc', symbol: 'CHF' },
+export const SUPPORTED_CURRENCIES: { code: SupportedCurrency; label: string; symbol: string; flag: string; country: string }[] = [
+  { code: 'INR', label: 'Indian Rupee', symbol: '₹', flag: '🇮🇳', country: 'India' },
+  { code: 'USD', label: 'US Dollar', symbol: '$', flag: '🇺🇸', country: 'United States' },
+  { code: 'EUR', label: 'Euro', symbol: '€', flag: '🇪🇺', country: 'Eurozone' },
+  { code: 'GBP', label: 'British Pound', symbol: '£', flag: '🇬🇧', country: 'United Kingdom' },
+  { code: 'SGD', label: 'Singapore Dollar', symbol: 'S$', flag: '🇸🇬', country: 'Singapore' },
+  { code: 'AED', label: 'UAE Dirham', symbol: 'د.إ', flag: '🇦🇪', country: 'United Arab Emirates' },
+  { code: 'JPY', label: 'Japanese Yen', symbol: '¥', flag: '🇯🇵', country: 'Japan' },
+  { code: 'AUD', label: 'Australian Dollar', symbol: 'A$', flag: '🇦🇺', country: 'Australia' },
+  { code: 'CAD', label: 'Canadian Dollar', symbol: 'C$', flag: '🇨🇦', country: 'Canada' },
+  { code: 'CHF', label: 'Swiss Franc', symbol: 'CHF', flag: '🇨🇭', country: 'Switzerland' },
 ];

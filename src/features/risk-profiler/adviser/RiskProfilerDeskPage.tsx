@@ -301,7 +301,7 @@ function RiskProfilerDeskForClient({ activeClientId }: { activeClientId: string 
   const saveState = saving ? 'Saving…' : dirty ? 'Unsaved changes' : profile ? 'Saved' : null;
 
   return (
-    <div className="space-y-8 pb-8">
+    <div className="risk-profiler-desk space-y-8 pb-8">
       <PageHeader
         eyebrow="Separate client tool"
         title="Risk profiler"
@@ -309,7 +309,7 @@ function RiskProfilerDeskForClient({ activeClientId }: { activeClientId: string 
         actions={<Button variant="outline" size="sm" onClick={() => { void refresh(); if (!dirty) void loadProfile(); }} disabled={loading}><RefreshCw size={14} className={`mr-1 ${loading ? 'animate-spin' : ''}`} />Refresh</Button>}
       />
 
-      <section className="grid gap-4 border-y border-border py-5 sm:grid-cols-3">
+      <section className="risk-profiler-desk__metrics grid gap-4 border-y border-border py-5 sm:grid-cols-3">
         <Metric label="Recorded profiles" value={String(summary.completed)} />
         <Metric label="Awaiting client" value={String(summary.awaiting)} />
         <Metric label="Selected household" value={activeClientId ? activeClientName : 'Choose a household'} />
@@ -318,7 +318,7 @@ function RiskProfilerDeskForClient({ activeClientId }: { activeClientId: string 
       {error && <p role="alert" className="rounded-md border border-negative/30 bg-negative/5 px-4 py-3 text-sm text-negative">{error}</p>}
 
       {activeClientId && (
-        <section className="rounded-xl border border-border bg-raised p-5 sm:p-6">
+        <section className="risk-profiler-desk__status rounded-xl border border-border bg-raised p-5 sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <div className="eyebrow mb-2">Collaboration status</div>
@@ -334,7 +334,7 @@ function RiskProfilerDeskForClient({ activeClientId }: { activeClientId: string 
         </section>
       )}
 
-      <section className="rounded-xl border border-border bg-raised p-5 sm:p-6">
+      <section className="risk-profiler-desk__assessment rounded-xl border border-border bg-raised p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold text-ink"><Shield size={17} className="text-accent" /> Adviser assessment</div>
@@ -364,7 +364,7 @@ function RiskProfilerDeskForClient({ activeClientId }: { activeClientId: string 
         )}
       </section>
 
-      <section className="rounded-xl border border-border bg-raised p-5 sm:p-6">
+      <section className="risk-profiler-desk__link rounded-xl border border-border bg-raised p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold text-ink"><Link2 size={17} className="text-accent" /> Client questionnaire link</div>
@@ -383,7 +383,7 @@ function RiskProfilerDeskForClient({ activeClientId }: { activeClientId: string 
         )}
       </section>
 
-      <section className="rounded-xl border border-border bg-raised p-5 sm:p-6">
+      <section className="risk-profiler-desk__transfer rounded-xl border border-border bg-raised p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold text-ink"><Download size={17} className="text-accent" /> Portable import / export</div>
@@ -425,7 +425,7 @@ function WorkflowTimeline({ status, profile, assessment }: { status: string; pro
   const current = Math.max(0, steps.findIndex(([id]) => id === status));
   // Annotations only describe steps reached in the current cycle; earlier
   // timestamps remain in the version history.
-  return <ol className="mt-5 grid gap-2 sm:grid-cols-3 lg:grid-cols-6">{steps.map(([id, label], index) => { const reached = index <= current; return <li key={id} className={`rounded-md border px-3 py-2 text-xs ${reached ? 'border-accent/30 bg-accent-soft text-ink' : 'border-border bg-surface text-faint'}`}><span className="block font-semibold">{index + 1}. {label}</span>{reached && id === 'sent' && assessment?.sentAt && <span>Recorded</span>}{reached && id === 'client_in_progress' && assessment?.openedAt && <span>Opened</span>}{reached && id === 'submitted' && profile?.submittedAt && <span>Received</span>}{reached && id === 'reviewed' && profile?.reviewedAt && <span>Signed off</span>}{reached && id === 'applied' && profile?.appliedAt && <span>Current plan</span>}</li>; })}</ol>;
+  return <ol className="risk-profiler-desk__timeline mt-5 grid gap-2 sm:grid-cols-3 lg:grid-cols-6">{steps.map(([id, label], index) => { const reached = index <= current; return <li key={id} className={`rounded-md border px-3 py-2 text-xs ${reached ? 'border-accent/30 bg-accent-soft text-ink' : 'border-border bg-surface text-faint'}`}><span className="block font-semibold">{index + 1}. {label}</span>{reached && id === 'sent' && assessment?.sentAt && <span>Recorded</span>}{reached && id === 'client_in_progress' && assessment?.openedAt && <span>Opened</span>}{reached && id === 'submitted' && profile?.submittedAt && <span>Received</span>}{reached && id === 'reviewed' && profile?.reviewedAt && <span>Signed off</span>}{reached && id === 'applied' && profile?.appliedAt && <span>Current plan</span>}</li>; })}</ol>;
 }
 
 function RiskProfileRow({ record, activeClientId, onSelectClient }: { record: AdviserRiskProfileRecord; activeClientId: string | null; onSelectClient: () => void }) {

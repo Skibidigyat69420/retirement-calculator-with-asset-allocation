@@ -1,6 +1,7 @@
 import { useMemo, useEffect } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { FormSection } from '../ui/FormSection';
+import { CurrencySelect } from '../ui/CurrencySelect';
 import { calculateEMI } from '../../lib/calculators';
 import { guardNumber, formatOrDash } from '../../lib/planState';
 import { formatReportingCurrency } from '../../lib/formatters';
@@ -28,13 +29,13 @@ const advanceCell = (
   onAddRow?: () => void,
 ) => {
   if (event.key !== 'Enter' || event.defaultPrevented) return;
-  const target = event.target as HTMLElement | null;
+  const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('input, select, textarea, button');
   if (!target || !target.matches('input, select, textarea, button')) return;
 
   const container = event.currentTarget;
   const cells = Array.from(
     container.querySelectorAll<HTMLElement>(
-      'input:not([disabled]):not([type="checkbox"]), select:not([disabled]), input[type="checkbox"]:not([disabled])',
+      'input:not([disabled]):not([type="checkbox"]), select:not([disabled]), .currency-select__trigger:not([disabled]), input[type="checkbox"]:not([disabled])',
     ),
   );
   const currentIndex = cells.indexOf(target);
@@ -187,8 +188,8 @@ export const FinancialsStep = ({
   ];
 
   return (
-    <div>
-      <div className="py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60 mb-6">
+    <div className="balance-workspace">
+      <div className="form-step-header py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60 mb-6">
         <div>
           <h2 className="text-lg font-semibold text-ink">Household Balance Sheet & Net Worth</h2>
           <p className="text-xs text-muted max-w-prose mt-0.5">
@@ -289,20 +290,7 @@ export const FinancialsStep = ({
                         </select>
                       </div>
                     </td>
-                    <td className="spreadsheet-td">
-                      <select
-                        className="spreadsheet-control font-mono font-semibold text-xs"
-                        value={asset.currency || 'INR'}
-                        onChange={(e) => updateAsset(asset.id, { currency: e.target.value })}
-                        aria-label={`Asset ${index + 1} currency`}
-                      >
-                        {currencyOptions.map((curr) => (
-                          <option key={curr} value={curr} className="bg-raised text-ink">
-                            {curr}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
+                    <td className="spreadsheet-td"><CurrencySelect tableMode compact label="" options={currencyOptions} value={asset.currency || 'INR'} onChange={(currency) => updateAsset(asset.id, { currency })} /></td>
                     <td className="spreadsheet-td text-right">
                       <input
                         type="number"
@@ -454,20 +442,7 @@ export const FinancialsStep = ({
                         aria-label={`Loan ${index + 1} name`}
                       />
                     </td>
-                    <td className="spreadsheet-td">
-                      <select
-                        className="spreadsheet-control font-mono font-semibold text-xs"
-                        value={loan.currency || 'INR'}
-                        onChange={(e) => updateLiability(loan.id, { currency: e.target.value })}
-                        aria-label={`Loan ${index + 1} currency`}
-                      >
-                        {currencyOptions.map((curr) => (
-                          <option key={curr} value={curr} className="bg-raised text-ink">
-                            {curr}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
+                    <td className="spreadsheet-td"><CurrencySelect tableMode compact label="" options={currencyOptions} value={loan.currency || 'INR'} onChange={(currency) => updateLiability(loan.id, { currency })} /></td>
                     <td className="spreadsheet-td text-right">
                       <input
                         type="number"

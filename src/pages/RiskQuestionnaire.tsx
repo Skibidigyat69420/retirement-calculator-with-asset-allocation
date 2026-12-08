@@ -51,9 +51,10 @@ export const RiskQuestionnaire = () => {
 
   if (effectiveMode === 'intro') {
     return (
-      <div className="space-y-6 pb-8">
+      <div className="risk-workspace risk-workspace--intro space-y-6 pb-8">
         <PageHeader
           title="Risk profile"
+          eyebrow="Client suitability"
           variant="hero"
           description="The risk profile establishes a recommended risk budget: strategic allocation, volatility constraints and goal-success thresholds. You can accept that starting point, refine it for the client, or write an independent IPS after the assessment."
           actions={<Button variant="outline" onClick={() => navigate('/risk-profiler')}>Create client link</Button>}
@@ -72,7 +73,7 @@ export const RiskQuestionnaire = () => {
           }
         />
 
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-x-8">
+        <section className="risk-intro-dimensions grid grid-cols-1 md:grid-cols-3 gap-x-8">
           {[
             { icon: Wallet, group: RISK_GROUPS[0] },
             { icon: Scale, group: RISK_GROUPS[1] },
@@ -90,6 +91,12 @@ export const RiskQuestionnaire = () => {
           ))}
         </section>
 
+        <section className="risk-starting-point" aria-label="Assessment workflow">
+          <div><span>01</span><strong>Capture the client’s capacity</strong><p>Income resilience, investment horizon and liquidity needs.</p></div>
+          <div><span>02</span><strong>Understand comfort with risk</strong><p>Market experience, loss tolerance and decision behaviour.</p></div>
+          <div><span>03</span><strong>Review the risk budget together</strong><p>Use the result as an adviser-reviewed allocation starting point.</p></div>
+        </section>
+
         <p className="text-xs text-faint leading-relaxed">
           This questionnaire is for planning purposes. It does not constitute investment advice.
         </p>
@@ -99,9 +106,10 @@ export const RiskQuestionnaire = () => {
 
   if (effectiveMode === 'assessment') {
     return (
-      <div className="space-y-6 pb-8">
+      <div className="risk-workspace risk-workspace--assessment space-y-6 pb-8">
         <PageHeader
           title="Risk questionnaire"
+          eyebrow="Client suitability"
           description="Fourteen questions. Answers save as you go, and the result sets the target allocation and risk limits."
           actions={
             <div className="flex gap-2"><Button variant="outline" onClick={() => navigate('/risk-profiler')}>Create client link</Button><Button variant="outline" disabled={!complete} onClick={() => setMode('report')} title={complete ? undefined : 'Answer every question to view the report'}>View report<ArrowRight size={15} strokeWidth={1.7} className="ml-1.5" aria-hidden="true" /></Button></div>
@@ -119,7 +127,7 @@ export const RiskQuestionnaire = () => {
   }
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="risk-workspace risk-workspace--report space-y-6 pb-8">
       <div className="flex items-center justify-between gap-4">
         <div className="text-xs font-semibold text-ink">Risk Profile · Assessment Report</div>
         <div className="text-xs text-faint font-mono tabular-nums">

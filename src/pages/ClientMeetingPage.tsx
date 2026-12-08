@@ -40,14 +40,15 @@ export const ClientMeetingPage = () => {
   }, [meetingState]);
 
   return (
-    <div className="space-y-8">
+    <div className="meetings-page space-y-8">
       <PageHeader
+        eyebrow="Client engagement"
         title="Client meetings"
-        description="Agenda, checklist and notes for each of the four meetings with this household."
+        description="Run a documented four-meeting engagement, from discovery through policy delivery and ongoing governance."
       />
 
       {configured && (
-        <div className="rounded-lg border border-border bg-raised shadow-card px-5 md:px-6 py-5">
+        <div className="meeting-brief rounded-lg border border-border bg-raised shadow-card px-5 md:px-6 py-5">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-5">
             <FinancialMetric
               label="Checklist progress"

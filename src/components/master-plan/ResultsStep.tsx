@@ -69,8 +69,8 @@ export const ResultsStep = ({
   const mcRate = guardNumber(wealthResult.monteCarlo.successRate * 100);
 
   return (
-    <div className="space-y-6">
-      <div className="py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60">
+    <div className="outlook-workspace space-y-6">
+      <div className="form-step-header py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60">
         <div>
           <h2 className="text-lg font-semibold text-ink">Wealth Projections & Scenario Stress Testing</h2>
           <p className="text-xs text-muted max-w-prose mt-0.5">
@@ -99,6 +99,29 @@ export const ResultsStep = ({
 
       {configured && (
         <>
+          <section className="outlook-brief" aria-label="Plan outlook summary">
+            <div>
+              <span>Plan status</span>
+              <strong>{wealthResult.sustainable ? 'Sustainable' : 'Review required'}</strong>
+              <small>{wealthResult.sustainable ? `Funded through age ${inputs.lifeExpectancy}` : `Projected depletion at age ${wealthResult.depletionAge ?? '—'}`}</small>
+            </div>
+            <div>
+              <span>Terminal wealth</span>
+              <strong>{formatOutput(guardNumber(wealthResult.terminalValue) ?? 0, true)}</strong>
+              <small>Nominal value at life expectancy</small>
+            </div>
+            <div>
+              <span>Solvency confidence</span>
+              <strong>{answered && mcRate !== null ? formatPercent(mcRate, 0) : 'Pending'}</strong>
+              <small>{answered ? 'Monte Carlo success rate' : 'Risk assessment required'}</small>
+            </div>
+            <div>
+              <span>Goals needing attention</span>
+              <strong>{wealthResult.goalsAtRisk.length}</strong>
+              <small>{wealthResult.goalsAtRisk.length === 1 ? 'Goal needs calibration' : 'Goals need calibration'}</small>
+            </div>
+          </section>
+
           {/* Feasibility banner */}
           {!wealthResult.sustainable ? (
             <div className="bg-negative-soft border border-negative/30 rounded-md p-4 flex items-start gap-3 text-negative">

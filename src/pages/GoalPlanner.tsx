@@ -183,6 +183,15 @@ export const GoalPlanner = () => {
     return required > 0 && required > current ? Math.ceil(required - current) : null;
   }, [wealthResult.isConfigured, wealthResult.goalResults, wealthResult.monthlySIP]);
 
+  const nextMilestone = timelineRows.find((row) => row.yearsAway !== null) ?? timelineRows[0] ?? null;
+  const priorityWatchlist = timelineRows
+    .filter((row) => row.status !== 'on-track')
+    .sort((a, b) => {
+      const priorityRank: Record<GoalPriority, number> = { essential: 0, important: 1, aspirational: 2 };
+      return priorityRank[a.goal.priority] - priorityRank[b.goal.priority] || (a.yearsAway ?? 99) - (b.yearsAway ?? 99);
+    })
+    .slice(0, 3);
+
   const editingGoal = editingId ? inputs.goals.find((g) => g.id === editingId) ?? null : null;
   const pendingDeleteGoal = pendingDeleteId
     ? inputs.goals.find((g) => g.id === pendingDeleteId) ?? null
@@ -212,9 +221,10 @@ export const GoalPlanner = () => {
   };
 
   return (
-    <div className="pb-10">
+    <div className="goals-workspace goal-planner-workspace pb-10">
       <PageHeader
         variant="hero"
+        eyebrow="Household milestones"
         title="Goals"
         description="Each goal on one timeline, funded in priority order, with any shortfall shown where it happens."
         actions={
@@ -240,7 +250,7 @@ export const GoalPlanner = () => {
       ) : (
         <>
           {/* Portfolio summary strip — hairline grid, all values guarded. */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-border border border-border rounded-lg overflow-hidden mb-8">
+          <div className="goal-overview grid grid-cols-2 lg:grid-cols-4 gap-px bg-border border border-border rounded-lg overflow-hidden mb-8">
             <div className="bg-surface px-4 py-3.5">
               <FinancialMetric
                 size="sm"
@@ -284,7 +294,7 @@ export const GoalPlanner = () => {
           </div>
 
           {sipGap !== null && (
-            <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-soft px-4 py-3">
+            <div className="goal-funding-gap mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-soft px-4 py-3">
               <p className="text-sm text-ink leading-relaxed">
                 The goals need a combined SIP above the current portfolio contribution — shortfall{' '}
                 <span className="font-mono tabular-nums font-medium">{formatCurrency(sipGap)}/mo</span>.
@@ -294,6 +304,55 @@ export const GoalPlanner = () => {
               </Button>
             </div>
           )}
+
+          <section className="goal-decision-deck" aria-label="Goal planning focus">
+            <article className="goal-decision-deck__next">
+              <p className="eyebrow">Next milestone</p>
+              {nextMilestone ? (
+                <>
+                  <div className="goal-decision-deck__next-title">
+                    <h2>{nextMilestone.goal.name}</h2>
+                    <StatusBadge status={nextMilestone.status} />
+                  </div>
+                  <p className="goal-decision-deck__next-detail">
+                    {nextMilestone.yearsAway !== null
+                      ? `${nextMilestone.yearsAway} year${nextMilestone.yearsAway === 1 ? '' : 's'} until ${nextMilestone.year}`
+                      : 'Set the funding horizon to place this goal on the plan.'}
+                  </p>
+                  <div className="goal-decision-deck__next-value">
+                    <span>Target today</span>
+                    <strong>{nextMilestone.goal.targetAmount > 0 ? formatCurrencyCompact(nextMilestone.goal.targetAmount) : '—'}</strong>
+                  </div>
+                </>
+              ) : (
+                <p className="goal-decision-deck__next-detail">Add a target and horizon to establish the first milestone.</p>
+              )}
+            </article>
+            <article className="goal-decision-deck__watchlist">
+              <div className="goal-decision-deck__watchlist-heading">
+                <div>
+                  <p className="eyebrow">Funding watchlist</p>
+                  <h2>{priorityWatchlist.length ? `${priorityWatchlist.length} goal${priorityWatchlist.length === 1 ? '' : 's'} to review` : 'Funding is on track'}</h2>
+                </div>
+                <Badge tone={priorityWatchlist.length ? 'warning' : 'positive'}>{priorityWatchlist.length ? 'Review' : 'Clear'}</Badge>
+              </div>
+              {priorityWatchlist.length ? (
+                <ul>
+                  {priorityWatchlist.map((row) => (
+                    <li key={row.goal.id}>
+                      <div>
+                        <strong>{row.goal.name}</strong>
+                        <span>{row.yearsAway !== null ? `${row.yearsAway}y horizon` : 'Horizon missing'} · {row.goal.priority}</span>
+                      </div>
+                      <span className="goal-decision-deck__coverage">{row.coverage !== null ? `${Math.round(row.coverage)}%` : '—'}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="goal-decision-deck__watchlist-empty">All fully-specified goals currently meet the funding bar.</p>
+              )}
+            </article>
+          </section>
 
           <Tabs
             className="mb-8"
@@ -314,6 +373,7 @@ export const GoalPlanner = () => {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.18, ease: 'easeOut' }}
               aria-label="Goal timeline"
+              className="goal-timeline"
             >
               <SectionHeader
                 title="Horizon"
@@ -328,7 +388,7 @@ export const GoalPlanner = () => {
                   className="absolute left-[5.05rem] sm:left-[6.3rem] top-2 bottom-8 w-px bg-border"
                 />
                 {timelineRows.map((row) => (
-                  <li key={row.goal.id} className="relative flex gap-3 sm:gap-4 pb-8">
+                  <li key={row.goal.id} className="goal-timeline-row relative flex gap-3 sm:gap-4 pb-8">
                     {/* Year column */}
                     <div className="w-16 sm:w-20 shrink-0 text-right pt-0.5">
                       <div className="font-mono tabular-nums text-sm text-ink">
@@ -350,7 +410,7 @@ export const GoalPlanner = () => {
                     </div>
 
                     {/* Content */}
-                    <div className="flex-1 min-w-0 border-b border-border-subtle pb-6">
+                    <div className="goal-timeline-card flex-1 min-w-0 border-b border-border-subtle pb-6">
                       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
@@ -421,7 +481,7 @@ export const GoalPlanner = () => {
               initial={reduceMotion ? undefined : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="space-y-10"
+              className="goal-insights space-y-10"
               aria-label="Goal conflicts"
             >
               <GoalConflictMatrix />
@@ -444,7 +504,7 @@ export const GoalPlanner = () => {
               initial={reduceMotion ? undefined : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="space-y-10"
+              className="goal-insights space-y-10"
               aria-label="Goal feasibility"
             >
               {!wealthResult.isConfigured ? (

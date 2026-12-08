@@ -12,7 +12,7 @@ export function PolicyCenterPage() {
   const policyReady = Boolean(manualAllocationPolicy || wealthResult.isConfigured);
 
   return (
-    <div className="space-y-8 pb-8">
+    <div className="policy-workspace space-y-8 pb-8">
       <PageHeader
         eyebrow="Policy"
         title="Policy overview"

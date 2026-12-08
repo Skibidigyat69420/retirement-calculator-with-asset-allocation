@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCalculator } from '../context/CalculatorContext';
 import { ApiRequestError, createClient, exportClientBundle, listClients, type ClientSummary } from '../lib/api';
 import { formatCurrencyCompact } from '../lib/formatters';
+import { PracticeSnapshot } from '../components/practitioner/PracticeSnapshot';
 
 import { setActiveCRMClient } from '../lib/crm';
 import {
@@ -134,6 +135,8 @@ export function PractitionerPage() {
         </div>
         <div className="directory-hero-actions"><button className="directory-icon-button" onClick={() => void loadClients()} aria-label="Refresh households"><RefreshCw size={17} className={loading ? 'animate-spin' : ''} /></button><button className="directory-new-button" onClick={handleAddClient} disabled={loading}><UserPlus size={16} /> Add household</button></div>
       </header>
+
+      <PracticeSnapshot clients={clients} />
 
       <section className="directory-toolbar"><div className="directory-toolbar-title"><h2>All households <span>{filtered.length}</span></h2></div><div className="directory-controls"><label className="directory-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search households" aria-label="Search households" /></label><div className="directory-view-toggle" aria-label="Directory view"><button className={view === 'grid' ? 'active' : ''} onClick={() => setView('grid')} aria-label="Grid view" aria-pressed={view === 'grid'}><LayoutGrid size={16} /></button><button className={view === 'list' ? 'active' : ''} onClick={() => setView('list')} aria-label="List view" aria-pressed={view === 'list'}><List size={16} /></button></div></div></section>
 

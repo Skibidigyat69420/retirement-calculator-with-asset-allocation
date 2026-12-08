@@ -30,8 +30,8 @@ export function ClientRiskReport({ answers }: { answers: RiskAnswers }) {
   const lowest = radarData.reduce((current, item) => item.score < current.score ? item : current, radarData[0]);
 
   return (
-    <div className="space-y-8">
-      <section className="relative overflow-hidden rounded-xl border border-border hero-gradient px-6 py-8 sm:px-10 sm:py-10">
+    <div className="client-risk-report space-y-8">
+      <section className="client-risk-report__hero relative overflow-hidden rounded-xl border border-border hero-gradient px-6 py-8 sm:px-10 sm:py-10">
         <div className="grid gap-8 lg:grid-cols-[1fr_auto] lg:items-end">
           <div>
             <div className="eyebrow mb-3">Your risk profile</div>
@@ -42,7 +42,7 @@ export function ClientRiskReport({ answers }: { answers: RiskAnswers }) {
             </div>
             <p className="mt-4 max-w-prose text-sm leading-relaxed text-muted">{profile.description}</p>
           </div>
-          <div className="risk-score-card w-full lg:max-w-[19rem]" aria-label={`Composite risk score ${score} out of 100.`}>
+          <div className="client-risk-report__score risk-score-card w-full lg:max-w-[19rem]" aria-label={`Composite risk score ${score} out of 100.`}>
             <div className="flex items-center justify-between gap-3">
               <span>Risk-o-meter</span>
               <span className="risk-score-card-band">{profile.scoreMin}–{profile.scoreMax} band</span>
@@ -55,11 +55,11 @@ export function ClientRiskReport({ answers }: { answers: RiskAnswers }) {
       </section>
 
       <section className="grid gap-6 lg:grid-cols-5">
-        <div className="rounded-lg border border-border bg-raised p-5 lg:col-span-2">
+        <div className="client-risk-report__dimensions rounded-lg border border-border bg-raised p-5 lg:col-span-2">
           <SectionHeader title="Your risk dimensions" description="A view across the eight inputs that informed this profile." />
           <RiskRadar data={radarData} caption={`Your eight risk dimensions. Lowest dimension: ${lowest?.dimension ?? 'not available'}.`} />
         </div>
-        <div className="rounded-lg border border-border bg-raised p-5 lg:col-span-3">
+        <div className="client-risk-report__meaning rounded-lg border border-border bg-raised p-5 lg:col-span-3">
           <SectionHeader title="What this means" description="A starting point for a conversation, not an investment recommendation." />
           <div className="mt-5 space-y-4 text-sm leading-relaxed text-ink-soft">
             <p>{profile.persona}</p>

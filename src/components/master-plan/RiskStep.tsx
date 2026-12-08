@@ -66,8 +66,8 @@ export const RiskStep = ({
   const answered = hasRiskAnswers !== false;
 
   return (
-    <div>
-      <div className="py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60 mb-6">
+    <div className="risk-workspace">
+      <div className="form-step-header py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60 mb-6">
         <div>
           <h2 className="text-lg font-semibold text-ink">Risk Profile & Strategic Asset Allocation</h2>
           <p className="text-xs text-muted max-w-prose mt-0.5">
@@ -75,6 +75,29 @@ export const RiskStep = ({
           </p>
         </div>
       </div>
+
+      <section className="risk-brief" aria-label="Risk allocation summary">
+        <div>
+          <span>Policy posture</span>
+          <strong>{answered ? `${riskProfile.label} profile` : 'Moderate baseline'}</strong>
+          <small>{answered ? 'Assessment-led allocation' : 'Assessment pending'}</small>
+        </div>
+        <div>
+          <span>Risk score</span>
+          <strong>{answered ? `${riskScore}/100` : '—'}</strong>
+          <small>{answered ? `Range ${riskProfile.scoreMin}–${riskProfile.scoreMax}` : 'Complete the questionnaire'}</small>
+        </div>
+        <div>
+          <span>Equity corridor</span>
+          <strong>{riskProfile.minEquity}–{riskProfile.maxEquity}%</strong>
+          <small>{riskProfile.equityAtRetirement}% at retirement</small>
+        </div>
+        <div>
+          <span>Current holdings</span>
+          <strong>{actualChartData.length ? `${Math.round(totalAssets > 0 ? actualWeights.equity : 0)}% equity` : 'Not recorded'}</strong>
+          <small>{actualChartData.length ? 'Against strategic policy' : 'Add assets in Financials'}</small>
+        </div>
+      </section>
 
       {/* Risk profile — or questionnaire guidance when unanswered */}
       <FormSection

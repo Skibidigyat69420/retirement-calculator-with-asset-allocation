@@ -101,13 +101,13 @@ export const RiskReport = ({
   const capacityPct = formatOrDash(gapAnalysis.capacityPct, (n) => `${Math.round(n)}%`);
 
   return (
-    <div className="space-y-10">
+    <div className="risk-report space-y-10">
       {/* ── Report masthead: label, score, band ─────────────────────────── */}
       <motion.section
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2 }}
-        className="relative overflow-hidden rounded-xl border border-border hero-gradient px-6 py-8 sm:px-10 sm:py-10"
+        className="risk-report__masthead relative overflow-hidden rounded-xl border border-border hero-gradient px-6 py-8 sm:px-10 sm:py-10"
       >
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-8 items-end">
           <div className="min-w-0">
@@ -147,8 +147,8 @@ export const RiskReport = ({
       </motion.section>
 
       {/* ── Radar + interpretation + target allocation ──────────────────── */}
-      <section className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        <div className="lg:col-span-2 bg-raised border border-border rounded-lg p-5">
+      <section className="risk-report__interpretation grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <div className="risk-report__radar lg:col-span-2 bg-raised border border-border rounded-lg p-5">
           <SectionHeader
             title="Dimension radar"
             description="Eight weighted dimensions, scored 0–100."
@@ -168,7 +168,7 @@ export const RiskReport = ({
           </p>
         </div>
 
-        <div className="lg:col-span-3 bg-raised border border-border rounded-lg p-5 sm:p-6 flex flex-col">
+        <div className="risk-report__meaning lg:col-span-3 bg-raised border border-border rounded-lg p-5 sm:p-6 flex flex-col">
           <SectionHeader title="What this means" description="Tolerance versus capacity, in plain language." />
           <p className="text-sm sm:text-[15px] text-ink-soft leading-relaxed text-pretty">
             Two different things are measured here, and the plan has to respect both.{' '}
@@ -397,67 +397,28 @@ export const RiskReport = ({
           />
           {glidePath.length > 1 ? (
             <>
-              <div className="h-56 w-full">
-                <svg
-                  viewBox={`-34 0 ${glidePath.length * 40 + 10} 200`}
-                  className="w-full h-full"
-                  preserveAspectRatio="none"
-                  role="img"
-                  aria-label={`Glide path from age ${glidePath[0].age} to age ${glidePath[glidePath.length - 1].age}: equity de-risks from ${glidePath[0].equity}% to ${glidePath[glidePath.length - 1].equity}%.`}
-                >
-                  {[0, 25, 50, 75, 100].map((pct) => (
-                    <g key={pct}>
-                      <text
-                        x="-6"
-                        y={180 - pct * 1.8}
-                        fontSize="10"
-                        fill="var(--color-faint)"
-                        textAnchor="end"
-                        alignmentBaseline="middle"
-                      >
-                        {pct}%
-                      </text>
-                      <line
-                        x1="0"
-                        y1={180 - pct * 1.8}
-                        x2={glidePath.length * 40}
-                        y2={180 - pct * 1.8}
-                        stroke="var(--color-border-subtle)"
-                        strokeWidth="1"
-                        strokeDasharray="4 4"
-                      />
-                    </g>
-                  ))}
-                  {glidePath.map((p, i) => (
-                    <g key={p.age} transform={`translate(${i * 40}, 0)`}>
-                      <rect
-                        y={180 - p.equity * 1.8}
-                        width="30"
-                        height={p.equity * 1.8}
-                        fill={ASSET_COLORS.equity}
-                        opacity={0.85}
-                        rx="3"
-                      />
-                      <rect
-                        y={180 - (p.equity + p.debt) * 1.8}
-                        width="30"
-                        height={p.debt * 1.8}
-                        fill={ASSET_COLORS.debt}
-                        opacity={0.85}
-                        rx="3"
-                      />
-                      <text
-                        x="15"
-                        y="195"
-                        fontSize="10"
-                        fill="var(--color-faint)"
-                        textAnchor="middle"
-                      >
-                        {p.age}
-                      </text>
-                    </g>
-                  ))}
-                </svg>
+              <div
+                className="risk-report__glide-chart"
+                role="img"
+                aria-label={`Glide path from age ${glidePath[0].age} to age ${glidePath[glidePath.length - 1].age}: equity de-risks from ${glidePath[0].equity}% to ${glidePath[glidePath.length - 1].equity}%.`}
+              >
+                <div className="risk-report__glide-axis" aria-hidden="true">
+                  {[100, 75, 50, 25, 0].map((pct) => <span key={pct}>{pct}%</span>)}
+                </div>
+                <div className="risk-report__glide-plot" aria-hidden="true">
+                  <div className="risk-report__glide-grid" />
+                  <div className="risk-report__glide-bars">
+                    {glidePath.map((point) => (
+                      <div className="risk-report__glide-column" key={point.age}>
+                        <div className="risk-report__glide-stack">
+                          <i className="risk-report__glide-equity" style={{ height: `${Math.max(0, Math.min(100, point.equity))}%`, backgroundColor: ASSET_COLORS.equity }} />
+                          <i className="risk-report__glide-debt" style={{ height: `${Math.max(0, Math.min(100 - point.equity, point.debt))}%`, backgroundColor: ASSET_COLORS.debt }} />
+                        </div>
+                        <span>{point.age}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
               <div className="flex items-center justify-center gap-4 mt-3 text-xs text-muted">
                 <span className="flex items-center gap-1.5">

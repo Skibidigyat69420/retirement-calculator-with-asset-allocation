@@ -142,7 +142,7 @@ export const Calculators = () => {
   });
 
   return (
-    <div className="pb-8">
+    <div className="calculators-workspace pb-8">
       <PageHeader
         variant="compact"
         title="Calculators"
@@ -150,9 +150,9 @@ export const Calculators = () => {
       />
 
       {ActiveComponent ? (
-        <div className="mt-4">
+        <div className="calculators-workspace__active mt-4">
           {/* Top Quick-Navigation Switcher Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-border">
+          <div className="calculators-workspace__switcher flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-border">
             <button
               type="button"
               onClick={() => setActiveId(null)}
@@ -184,9 +184,9 @@ export const Calculators = () => {
           <ActiveComponent />
         </div>
       ) : (
-        <div className="mt-4 space-y-6">
+        <div className="calculators-workspace__directory mt-4 space-y-6">
           {/* Filters & Search Toolbar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="calculators-workspace__filters flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-1.5 bg-sunken p-1 rounded-lg border border-border/70 overflow-x-auto scrollbar-none">
               {[
                 { id: 'all', label: 'All Utilities' },
@@ -223,7 +223,7 @@ export const Calculators = () => {
           </div>
 
           {/* Calculator Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="calculators-workspace__grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-4">
             {filteredCalculators.map((calc) => {
               const Icon = calc.icon;
               return (
@@ -231,7 +231,7 @@ export const Calculators = () => {
                   key={calc.id}
                   type="button"
                   onClick={() => setActiveId(calc.id)}
-                  className="group relative flex flex-col justify-between p-5 rounded-xl border border-border bg-surface hover:bg-surface/80 hover:border-accent/40 hover:shadow-card-hover transition-all duration-150 text-left cursor-pointer"
+                  className="calculators-workspace__card group relative flex flex-col justify-between p-5 rounded-xl border border-border bg-surface hover:bg-surface/80 hover:border-accent/40 hover:shadow-card-hover transition-all duration-150 text-left cursor-pointer"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-3">

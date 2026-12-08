@@ -1,6 +1,6 @@
 import { Sparkles } from 'lucide-react';
 import { NumberInput } from '../ui/NumberInput';
-import { Select } from '../ui/Select';
+import { CurrencySelect } from '../ui/CurrencySelect';
 import { Badge } from '../ui/Badge';
 import { FormSection } from '../ui/FormSection';
 import { formatOrDash } from '../../lib/planState';
@@ -26,9 +26,6 @@ export const AssumptionsStep = ({
   const inflation = inputs.inflation;
   const fxCurrencyCount = Object.keys(assumptions.fx).length;
   const reportingCurrency = inputs.reportingCurrency || 'INR';
-  const currencyOptions = Object.keys(assumptions.fx)
-    .sort((a, b) => (a === 'INR' ? -1 : b === 'INR' ? 1 : a.localeCompare(b)))
-    .map((currency) => ({ value: currency, label: currency }));
   const fxSource = assumptions.fxSource === 'bundled-fallback' ? 'Bundled fallback' : 'Frankfurter reference feed';
   const fxAsOf = assumptions.fxAsOf
     ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(`${assumptions.fxAsOf}T00:00:00Z`))
@@ -41,8 +38,8 @@ export const AssumptionsStep = ({
   ];
 
   return (
-    <div>
-      <div className="py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60 mb-6">
+    <div className="assumptions-workspace">
+      <div className="form-step-header py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60 mb-6">
         <div>
           <h2 className="text-lg font-semibold text-ink">Economic Assumptions & Market Regimes</h2>
           <p className="text-xs text-muted max-w-prose mt-0.5">
@@ -50,6 +47,29 @@ export const AssumptionsStep = ({
           </p>
         </div>
       </div>
+
+      <section className="assumptions-brief" aria-label="Active planning assumptions">
+        <div>
+          <span>Active regime</span>
+          <strong>{MODES.find((mode) => mode.id === assumptionMode)?.label ?? assumptionMode}</strong>
+          <small>{activeAssumptionSourceLabel}</small>
+        </div>
+        <div>
+          <span>Living inflation</span>
+          <strong>{inflation}%</strong>
+          <small>Annual planning assumption</small>
+        </div>
+        <div>
+          <span>Reporting view</span>
+          <strong>{reportingCurrency}</strong>
+          <small>Calculations remain INR-normalized</small>
+        </div>
+        <div>
+          <span>FX coverage</span>
+          <strong>{fxCurrencyCount} currencies</strong>
+          <small>{fxAsOf}</small>
+        </div>
+      </section>
 
       {/* Preset regimes */}
       <FormSection
@@ -136,15 +156,7 @@ export const AssumptionsStep = ({
       >
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-px overflow-hidden rounded-md border border-border bg-border">
           <div className="bg-raised px-4 py-3"><span className="block text-[10px] font-mono text-muted">Planning base</span><strong className="mt-1 block text-sm text-ink">INR</strong></div>
-          <div className="bg-raised px-4 py-3">
-            <Select
-              layout="inline"
-              label="Reporting currency"
-              value={reportingCurrency}
-              onChange={(currency) => updateInputs({ reportingCurrency: currency })}
-              options={currencyOptions}
-            />
-          </div>
+          <div className="bg-raised px-4 py-3"><CurrencySelect compact value={reportingCurrency} onChange={(currency) => updateInputs({ reportingCurrency: currency })} /></div>
           <div className="bg-raised px-4 py-3"><span className="block text-[10px] font-mono text-muted">Coverage</span><strong className="mt-1 block text-sm text-ink">{fxCurrencyCount} currencies</strong></div>
           <div className="bg-raised px-4 py-3"><span className="block text-[10px] font-mono text-muted">Reference date</span><strong className="mt-1 block text-sm text-ink">{fxAsOf}</strong></div>
         </div>

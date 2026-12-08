@@ -17,6 +17,9 @@ export const ReportsPage = () => {
   const activeClientId = typeof window !== 'undefined' ? localStorage.getItem('stw.activeClientId') : null;
 
   const activeReports = useMemo(() => reports.filter((report) => report.status !== 'archived'), [reports]);
+  const approvedReports = useMemo(() => activeReports.filter((report) => report.status === 'approved'), [activeReports]);
+  const reviewReports = useMemo(() => activeReports.filter((report) => report.status === 'review'), [activeReports]);
+  const dossierReports = useMemo(() => activeReports.filter((report) => report.kind === 'dossier'), [activeReports]);
 
   async function refresh() {
     setLoading(true);
@@ -82,24 +85,72 @@ export const ReportsPage = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="reports-workspace space-y-6">
       <PageHeader
         title="Reports"
-        description="Client-ready plan reports and the dossier deck."
+        eyebrow="Client delivery"
+        description="Prepare, review and hand off client-ready planning materials from one controlled workspace."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => void refresh()}>
               <RefreshCw size={15} /> Refresh
             </Button>
-            <Button variant="outline" onClick={() => void generate('plan-report')} disabled={generating || !activeClientId}>
-              <FilePlus2 size={15} /> Plan report
-            </Button>
-            <Button variant="primary" onClick={() => void generate('dossier')} disabled={generating || !activeClientId}>
-              <Printer size={15} /> Dossier deck
-            </Button>
           </div>
         }
       />
+
+      <section className="reports-brief" aria-label="Report delivery summary">
+        <div>
+          <span>Active deliverables</span>
+          <strong>{activeReports.length}</strong>
+          <small>{reports.length - activeReports.length} archived</small>
+        </div>
+        <div>
+          <span>Ready to deliver</span>
+          <strong>{approvedReports.length}</strong>
+          <small>Approved for client handoff</small>
+        </div>
+        <div>
+          <span>In review</span>
+          <strong>{reviewReports.length}</strong>
+          <small>Awaiting adviser approval</small>
+        </div>
+        <div>
+          <span>Dossier decks</span>
+          <strong>{dossierReports.length}</strong>
+          <small>{activeClientId ? 'For the selected household' : 'Select a household first'}</small>
+        </div>
+      </section>
+
+      <section className="report-delivery-panel" aria-labelledby="report-delivery-title">
+        <div className="report-delivery-panel__intro">
+          <span className="eyebrow">New deliverable</span>
+          <h2 id="report-delivery-title">Choose the right client handoff.</h2>
+          <p>Every item is attached to the active household and remains available in the report register for review, sharing, and archive control.</p>
+        </div>
+        <div className="report-delivery-panel__actions">
+          <article>
+            <span className="report-delivery-panel__icon"><Printer size={17} aria-hidden="true" /></span>
+            <div>
+              <h3>Wealth dossier</h3>
+              <p>A polished, print-ready client deck covering position, goals, allocation and governance.</p>
+            </div>
+            <Button variant="primary" onClick={() => void generate('dossier')} disabled={generating || !activeClientId}>
+              <Printer size={15} /> Generate dossier
+            </Button>
+          </article>
+          <article>
+            <span className="report-delivery-panel__icon"><FilePlus2 size={17} aria-hidden="true" /></span>
+            <div>
+              <h3>Plan report</h3>
+              <p>A detailed planning record for review, assumptions, projections and advisor discussion.</p>
+            </div>
+            <Button variant="outline" onClick={() => void generate('plan-report')} disabled={generating || !activeClientId}>
+              <FilePlus2 size={15} /> Generate report
+            </Button>
+          </article>
+        </div>
+      </section>
 
       {!activeClientId && (
         <Alert variant="warning">Open a client from the Client desk before generating reports.</Alert>
@@ -117,7 +168,7 @@ export const ReportsPage = () => {
         />
       ) : (
         <div className="space-y-3">
-          <div className="flex items-center justify-between text-xs text-muted">
+          <div className="reports-register-heading flex items-center justify-between text-xs text-muted">
             <span>{activeReports.length} active report{activeReports.length === 1 ? '' : 's'}</span>
             <span>{reports.length - activeReports.length} archived</span>
           </div>

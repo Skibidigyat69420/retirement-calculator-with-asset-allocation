@@ -76,8 +76,8 @@ export const RiskAssessment = ({
   };
 
   return (
-    <div className="space-y-10">
-      <div className="bg-raised border border-border rounded-lg p-4 sm:p-5">
+    <div className={cn('risk-assessment space-y-10', clientMode && 'risk-assessment--client')}>
+      <div className="risk-assessment__progress bg-raised border border-border rounded-lg p-4 sm:p-5">
         <ProgressBar
           value={answeredCount}
           max={RISK_QUESTIONS.length}
@@ -115,12 +115,12 @@ export const RiskAssessment = ({
             hairline
           />
 
-          <div className="space-y-8 mt-5">
+          <div className="risk-assessment__questions space-y-8 mt-5">
             {RISK_QUESTIONS.filter((q) => group.dimensions.includes(q.dimension)).map(
               (question) => {
                 const selected = riskAnswers[question.id];
                 return (
-                  <fieldset key={question.id} className="min-w-0">
+                  <fieldset key={question.id} className="risk-assessment__question min-w-0">
                     <legend className="sr-only">{question.text}</legend>
                     <div className="flex items-baseline justify-between gap-4 mb-2.5">
                       <div className="text-xs font-medium text-muted">{DIMENSION_LABELS[question.dimension]}</div>

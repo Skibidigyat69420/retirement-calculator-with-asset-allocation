@@ -1,8 +1,8 @@
 import { forwardRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Eye, EyeOff, LineChart, Lock, ScrollText, Users, type LucideIcon } from 'lucide-react';
-import { LogoMark } from '../layout/BrandMark';
-import { AuthShowcase } from './AuthShowcase';
+import { BrandLogo } from '../layout/BrandMark';
+import { AuthShowcase, type AuthVisualMode } from './AuthShowcase';
 import { EASE_STANDARD, fadeUp, stagger } from '../../lib/motion';
 import { cn } from '../../lib/utils';
 
@@ -16,7 +16,7 @@ const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
 ];
 
 /** Split layout shared by sign-in, sign-up, password recovery and onboarding. */
-export function AuthLayout({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+export function AuthLayout({ children, footer, visualMode = 'sign-in' }: { children: ReactNode; footer?: ReactNode; visualMode?: AuthVisualMode }) {
   return (
     <main className="auth2">
       <section className="auth2-story">
@@ -28,7 +28,10 @@ export function AuthLayout({ children, footer }: { children: ReactNode; footer?:
         </div>
 
         <motion.div className="auth2-story-inner" initial="hidden" animate="show" variants={stagger(0.08, 0.05)}>
-          <motion.div variants={fadeUp} className="auth2-brand"><LogoMark size={30} /><span>SoundThesis Capital</span></motion.div>
+          <motion.div variants={fadeUp} className="auth2-brand">
+            <BrandLogo surface="on-light" height={30} />
+            <span className="sr-only">SoundThesis Capital</span>
+          </motion.div>
 
           <div className="auth2-story-grid">
             <div>
@@ -69,7 +72,7 @@ export function AuthLayout({ children, footer }: { children: ReactNode; footer?:
                 ))}
               </motion.ul>
             </div>
-            <AuthShowcase />
+            <AuthShowcase mode={visualMode} />
           </div>
         </motion.div>
       </section>

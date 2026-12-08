@@ -107,10 +107,17 @@ export const GoalsStep = ({
   }, 0);
   const formatOutput = (amountInInr: number, compact = false) =>
     formatReportingCurrency(amountInInr, inputs.reportingCurrency, assumptions.fx, compact);
+  const essentialGoals = inputs.goals.filter((goal) => goal.priority === 'essential').length;
+  const nearTermCost = inputs.goals
+    .filter((goal) => goal.yearsToGoal <= 5)
+    .reduce((sum, goal) => {
+      const spotRate = assumptions?.fx[goal.currency || 'INR']?.spotRate || 1.0;
+      return sum + (goal.targetAmount * spotRate || 0);
+    }, 0);
 
   return (
-    <div>
-      <div className="py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60 mb-6">
+    <div className="goals-workspace">
+      <div className="form-step-header py-2.5 pb-4 flex items-center justify-between gap-4 flex-wrap border-b border-border/60 mb-6">
         <div>
           <h2 className="text-lg font-semibold text-ink">Goals, Milestones & Capital Outlays</h2>
           <p className="text-xs text-muted max-w-prose mt-0.5">
@@ -118,6 +125,29 @@ export const GoalsStep = ({
           </p>
         </div>
       </div>
+
+      <section className="goals-brief" aria-label="Milestone summary">
+        <div>
+          <span>Active milestones</span>
+          <strong>{inputs.goals.length}</strong>
+          <small>Across the family plan</small>
+        </div>
+        <div>
+          <span>Essential commitments</span>
+          <strong>{essentialGoals}</strong>
+          <small>Non-negotiable goals</small>
+        </div>
+        <div>
+          <span>Near-term outlay</span>
+          <strong>{formatOutput(nearTermCost, true)}</strong>
+          <small>Due within five years</small>
+        </div>
+        <div>
+          <span>Target cost today</span>
+          <strong>{formatOutput(totalGoalsCost, true)}</strong>
+          <small>Before future inflation</small>
+        </div>
+      </section>
 
       <FormSection
         index="01"

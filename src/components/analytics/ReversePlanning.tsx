@@ -189,9 +189,9 @@ export const ReversePlanning = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="reverse-planning space-y-6">
       {/* Target Milestone Configuration Card */}
-      <Card className="border border-border bg-raised shadow-2xs space-y-6">
+      <Card className="reverse-planning__solver border border-border bg-raised shadow-2xs space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border-subtle pb-4">
           <div>
             <div className="flex items-center gap-2">
@@ -212,7 +212,7 @@ export const ReversePlanning = () => {
         </div>
 
         {/* Milestone Inputs */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-5 bg-surface rounded-2xl border border-border">
+        <div className="reverse-planning__inputs grid grid-cols-1 md:grid-cols-2 gap-6 p-5 bg-surface rounded-2xl border border-border">
           <div className="space-y-2.5">
             <NumberInput
               kind="currency"
@@ -285,7 +285,7 @@ export const ReversePlanning = () => {
             <span className="text-[11px] text-muted font-medium">Click any lever to immediately synchronize with Master Plan</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="reverse-planning__levers grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Lever 1: Required Monthly SIP */}
             <div className="bg-raised p-4 rounded-2xl border border-border shadow-2xs flex flex-col justify-between space-y-3">
               <div>
@@ -418,7 +418,7 @@ export const ReversePlanning = () => {
       </Card>
 
       {/* Pathway Comparison Visuals */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="reverse-planning__charts grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card className="border border-border bg-raised shadow-2xs space-y-3">
           <h4 className="text-sm font-sans font-bold text-ink flex items-center gap-2">
             <GitCompare size={16} className="text-ink-soft" />
@@ -564,7 +564,7 @@ export const ReversePlanning = () => {
       </div>
 
       {/* 4 Strategic Pathways */}
-      <div className="space-y-4">
+      <div className="reverse-planning__pathways space-y-4">
         <div>
           <h4 className="text-base font-sans font-bold text-ink tracking-tight">
             Strategic Implementation Pathways
@@ -574,7 +574,7 @@ export const ReversePlanning = () => {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="reverse-planning__pathway-grid grid grid-cols-1 md:grid-cols-2 gap-4">
           {result.pathways.map((p) => {
             const isApplied = appliedPathway === p.id;
             return (

@@ -689,9 +689,9 @@ export function IPSWorkspacePage() {
   const activeIndex = steps.findIndex((s) => s.id === step);
 
   return (
-    <div className="w-full text-ink">
+    <div className="ips-workspace w-full text-ink">
       {/* ═══ Header & Client Relationship Bar (Horizontal Top) ═══ */}
-      <header className="border-b border-border pb-6 mb-6">
+      <header className="ips-workspace-header border-b border-border pb-6 mb-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="min-w-0">
             <h1 className="font-display text-[clamp(1.75rem,2.2vw,2.125rem)] leading-[1.15] text-ink">
@@ -877,7 +877,7 @@ export function IPSWorkspacePage() {
       </header>
 
       {/* Institutional IPS lead block — the main view opens on the mandate, not a generic dashboard. */}
-      <section className="mb-6 rounded-[10px] border border-border bg-surface" aria-labelledby="ips-lead-title">
+      <section className="ips-mandate-summary mb-6 rounded-[10px] border border-border bg-surface" aria-labelledby="ips-lead-title">
         <div className="flex flex-col gap-4 px-5 pt-5 pb-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
           <div className="min-w-0">
             <p className="text-[12px] text-muted">
@@ -1130,7 +1130,7 @@ export function IPSWorkspacePage() {
       )}
 
       {/* ═══ Horizontal Progress Stepper Across Top ═══ */}
-      <section className="mb-8" aria-label="Workflow progress">
+      <section className="ips-phase-navigator mb-8" aria-label="Workflow progress">
         <div className="flex items-center justify-between text-xs text-muted mb-2 px-1">
           <span className="font-medium">
             Active View: <strong className="text-ink">{steps[activeIndex]?.label}</strong>
@@ -1149,7 +1149,7 @@ export function IPSWorkspacePage() {
         </div>
 
         {/* Horizontal step pills */}
-        <nav className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
+        <nav className="ips-stepper grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
           {steps.map((item) => {
             const active = step === item.id;
             const isDone = completed[item.id];
@@ -1160,7 +1160,7 @@ export function IPSWorkspacePage() {
                 key={item.id}
                 type="button"
                 onClick={() => setStep(item.id)}
-                className={`p-3 rounded-xl border text-left transition-all duration-150 cursor-pointer flex items-start gap-3 ${
+                className={`ips-step p-3 rounded-xl border text-left transition-all duration-150 cursor-pointer flex items-start gap-3 ${
                   active
                     ? 'border-accent bg-accent-soft/30 shadow-xs'
                     : isDone
@@ -1170,7 +1170,7 @@ export function IPSWorkspacePage() {
                 aria-current={active ? 'step' : undefined}
               >
                 <span
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 font-mono text-xs font-semibold border transition-colors ${
+                  className={`ips-step-number w-7 h-7 rounded-lg flex items-center justify-center shrink-0 font-mono text-xs font-semibold border transition-colors ${
                     isDone
                       ? 'bg-positive-soft border-positive/40 text-positive'
                       : active

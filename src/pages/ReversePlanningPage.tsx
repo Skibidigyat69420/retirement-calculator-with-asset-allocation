@@ -4,7 +4,7 @@ import { WorkflowFooter } from '../components/layout/WorkflowFooter';
 
 export const ReversePlanningPage = () => {
   return (
-    <div className="space-y-8">
+    <div className="reverse-planning-workspace space-y-8">
       <SectionTitle
         title="Reverse Planning & Target Solver"
         subtitle="Instead of asking 'what happens with my current inputs?', solve for 'what exact actions are required to hit my target wealth milestone?'"

@@ -174,7 +174,7 @@ export const DecisionHistoryPanel = () => {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="decision-history-panel space-y-5">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-baseline gap-2.5 flex-wrap">
@@ -212,7 +212,7 @@ export const DecisionHistoryPanel = () => {
       ) : (
         <div className="space-y-3">
           {/* Search & Date Filter Bar */}
-          <div className="rounded-lg border border-border bg-surface p-3 flex flex-wrap items-end gap-3">
+          <div className="decision-history-panel__filters rounded-lg border border-border bg-surface p-3 flex flex-wrap items-end gap-3">
             <label className="flex-1 min-w-[200px] space-y-1">
               <span className="block text-[11px] font-medium text-muted">Search log</span>
               <div className="relative">
@@ -280,10 +280,10 @@ export const DecisionHistoryPanel = () => {
               <p className="mt-1 text-xs text-muted">Try adjusting your date range, category, or search term.</p>
             </div>
           ) : (
-            <div className="rounded-lg border border-border bg-raised shadow-card">
+            <div className="decision-history-panel__entries rounded-lg border border-border bg-raised shadow-card">
               <ol className="divide-y divide-border">
                 {filteredDecisions.map((entry) => (
-                  <li key={entry.id} className="relative px-5 md:px-6 py-5">
+                  <li key={entry.id} className="decision-history-panel__entry relative px-5 md:px-6 py-5">
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0 flex-1">
                         {/* Date label + category */}

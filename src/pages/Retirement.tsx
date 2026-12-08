@@ -328,14 +328,16 @@ export const Retirement = () => {
   const probabilityValue = configured ? guardNumber(successRate) : null;
 
   return (
-    <div className="space-y-8">
+    <div className="retirement-workspace space-y-8">
       <PageHeader
         variant="hero"
+        eyebrow="Retirement outlook"
         title="Retirement"
+        description="Translate today’s savings, future lifestyle needs, and longevity risk into a clear retirement decision."
       />
 
       {/* Hero metric row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-8 border-y border-border py-8">
+      <div className="retirement-summary grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-8 border-y border-border py-8">
         <FinancialMetric
           label="Projected at retirement"
           value={configured ? formatCurrencyCompact(projectedCorpusAtRetirement) : null}
@@ -363,6 +365,26 @@ export const Retirement = () => {
         />
       </div>
 
+      {configured && (
+        <section className="retirement-decision-brief" aria-label="Retirement decision summary">
+          <div>
+            <span>Readiness</span>
+            <strong>{gap >= 0 ? 'Funded trajectory' : 'Funding gap'}</strong>
+            <p>{gap >= 0 ? 'Projected corpus clears the required retirement reserve.' : `${formatCurrencyCompact(shortfall)} additional corpus is required at retirement.`}</p>
+          </div>
+          <div>
+            <span>Longevity coverage</span>
+            <strong>{wealthResult.sustainable ? `Through age ${inputs.lifeExpectancy}` : `To age ${wealthResult.depletionAge ?? '—'}`}</strong>
+            <p>{wealthResult.sustainable ? 'The drawdown plan remains funded through the selected horizon.' : 'Current drawdown assumptions exhaust the projected corpus early.'}</p>
+          </div>
+          <div>
+            <span>Most direct lever</span>
+            <strong>{gap >= 0 ? 'Maintain the plan' : `+${formatCurrencyCompact(extraSIPNeeded)}/mo SIP`}</strong>
+            <p>{gap >= 0 ? 'Review annually as income, withdrawals, and markets evolve.' : 'Increase savings, defer retirement, or moderate the planned drawdown.'}</p>
+          </div>
+        </section>
+      )}
+
       {/* Hero chart */}
       {configured ? (
         <motion.div
@@ -370,7 +392,7 @@ export const Retirement = () => {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
         >
-          <div className="rounded-lg border border-border bg-surface overflow-hidden">
+          <div className="retirement-projection rounded-lg border border-border bg-surface overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-2">
               <div>
                 <div className="text-sm font-semibold text-ink">Projection</div>
@@ -413,8 +435,8 @@ export const Retirement = () => {
       )}
 
       {/* Configuration surface — always available */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card>
+      <div className="retirement-planning-grid grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="retirement-input-card">
           <div className="flex items-center gap-2 mb-5">
             <Calculator size={17} strokeWidth={1.7} className="text-muted" />
             <h3 className="text-[15px] font-semibold text-ink tracking-tight">Plan inputs</h3>
@@ -476,7 +498,7 @@ export const Retirement = () => {
             )}
 
             {gap < 0 && (
-              <div className="rounded-lg border border-border bg-surface p-5 space-y-4">
+              <div className="retirement-remedy-panel rounded-lg border border-border bg-surface p-5 space-y-4">
                 <div className="flex items-center gap-2">
                   <Sparkles size={17} strokeWidth={1.7} className="text-muted" />
                   <h3 className="text-[15px] font-semibold text-ink tracking-tight">
@@ -536,7 +558,7 @@ export const Retirement = () => {
             )}
 
             {/* Longevity & solvency gauge */}
-            <div className="rounded-lg border border-border bg-surface p-5">
+            <div className="retirement-longevity-panel rounded-lg border border-border bg-surface p-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-border-subtle">
                 <div>
                   <div className="flex items-center gap-2">
@@ -755,7 +777,7 @@ export const Retirement = () => {
 
       {/* Post-retirement SWP plan */}
       {configured && (
-        <div className="space-y-6">
+        <div className="retirement-swp-section space-y-6">
           <div className="flex items-center justify-between border-b border-border pb-3">
             <h3 className="text-base font-semibold text-ink tracking-tight flex items-center gap-2">
               <Umbrella size={17} strokeWidth={1.7} className="text-muted" /> Post-retirement SWP plan

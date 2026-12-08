@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Lock, Mail } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { AuthInput, AuthLayout } from '../components/auth/AuthLayout';
 import { useAuth } from '../context/AuthContext';
 import { demoAuth } from '../lib/authClient';
@@ -29,6 +29,13 @@ const COPY: Record<Mode, { title: string; description: string; submit: string }>
   'sign-up': { title: 'Create your account', description: 'Start with an account, then set up or join your practice.', submit: 'Create account' },
   reset: { title: 'Reset your password', description: 'We’ll email you a secure link to choose a new password.', submit: 'Send reset link' },
   recovery: { title: 'Choose a new password', description: 'Use a new password to restore access to your workspace.', submit: 'Update password' },
+};
+
+const MODE_CONTEXT: Record<Mode, string> = {
+  'sign-in': 'Your workspace is encrypted and isolated from every other practice.',
+  'sign-up': 'You will create or join a private practice after confirming your email.',
+  reset: 'For your security, reset links can only be used by the account owner.',
+  recovery: 'Choose a new password to restore access to your private workspace.',
 };
 
 export function AuthPage({ initialMode = 'sign-in' }: { initialMode?: Mode }) {
@@ -91,7 +98,7 @@ export function AuthPage({ initialMode = 'sign-in' }: { initialMode?: Mode }) {
   const tabbed = mode === 'sign-in' || mode === 'sign-up';
 
   return (
-    <AuthLayout>
+    <AuthLayout visualMode={mode}>
       {tabbed ? (
         <div className="auth2-tabs" role="tablist" aria-label="Account">
           {(['sign-in', 'sign-up'] as const).map((tab) => (
@@ -116,6 +123,7 @@ export function AuthPage({ initialMode = 'sign-in' }: { initialMode?: Mode }) {
           transition={{ duration: 0.28, ease: EASE_STANDARD }}
         >
           <div className="auth2-heading">
+            <div className="auth2-mode-context"><ShieldCheck size={15} strokeWidth={1.8} aria-hidden="true" />{MODE_CONTEXT[mode]}</div>
             <h2>{copy.title}</h2>
             <p>{copy.description}</p>
           </div>

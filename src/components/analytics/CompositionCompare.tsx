@@ -81,9 +81,9 @@ export const CompositionCompare = ({
     .sort((a, b) => Math.abs(b.trade) - Math.abs(a.trade));
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div className="allocation-composition grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Primary visual — current vs target composition */}
-      <section className="lg:col-span-2 rounded-lg border border-border bg-raised shadow-card p-5 md:p-6" aria-label="Current versus target allocation">
+      <section className="allocation-composition__policy lg:col-span-2 rounded-lg border border-border bg-raised shadow-card p-5 md:p-6" aria-label="Current versus target allocation">
         <SectionHeader
           title="Current vs Target Composition"
           description="Live holdings against strategic policy weights, by asset class."
@@ -202,7 +202,7 @@ export const CompositionCompare = ({
       </section>
 
       {/* Supporting visual — projected terminal mix */}
-      <section className="rounded-lg border border-border bg-raised shadow-card p-5 md:p-6 flex flex-col" aria-label="Projected terminal allocation">
+      <section className="allocation-composition__terminal rounded-lg border border-border bg-raised shadow-card p-5 md:p-6 flex flex-col" aria-label="Projected terminal allocation">
         <SectionHeader
           title="Projected Terminal"
           description="Simulated mix at the plan horizon under the target policy."

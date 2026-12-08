@@ -107,11 +107,11 @@ export function PublicRiskProfiler() {
     : 0;
 
   return (
-    <main className="min-h-screen bg-canvas px-4 py-6 text-ink sm:px-6 sm:py-10">
-      <div className="mx-auto max-w-5xl">
-        <header className="mb-8 border-b border-border pb-6 sm:mb-10">
-          <div className="eyebrow mb-2">Sound Thesis</div>
-          <h1 className="font-display text-3xl leading-tight sm:text-4xl">Risk profiler</h1>
+    <main className="public-risk-profiler min-h-screen bg-canvas px-4 py-6 text-ink sm:px-6 sm:py-10">
+      <div className="public-risk-profiler__shell mx-auto max-w-5xl">
+        <header className="public-risk-profiler__header mb-8 border-b border-border pb-6 sm:mb-10">
+          <div className="eyebrow mb-2">Sound Thesis · private client assessment</div>
+          <h1 className="font-display text-3xl leading-tight sm:text-4xl">Understand your investing comfort</h1>
           {assessment?.recipientName && <p className="mt-2 text-sm text-muted">Prepared for {assessment.recipientName}</p>}
         </header>
 
@@ -120,7 +120,7 @@ export function PublicRiskProfiler() {
         )}
 
         {screen === 'landing' && (
-          <section className="mx-auto max-w-xl rounded-xl border border-border bg-raised p-6 text-center sm:p-8">
+          <section className="public-risk-profiler__landing mx-auto max-w-xl rounded-xl border border-border bg-raised p-6 text-center sm:p-8">
             <ClipboardList className="mx-auto text-accent" size={30} aria-hidden="true" />
             <h2 className="mt-3 text-lg font-semibold">Your adviser will send your private link</h2>
             <p className="mt-2 text-sm leading-relaxed text-muted">The Risk Profiler is a short questionnaire about your financial comfort, capacity and experience. Open the individual link sent by your adviser to begin.</p>
@@ -128,7 +128,7 @@ export function PublicRiskProfiler() {
         )}
 
         {screen === 'error' && (
-          <section className="mx-auto max-w-xl rounded-xl border border-negative/30 bg-raised p-6 text-center">
+          <section className="public-risk-profiler__error mx-auto max-w-xl rounded-xl border border-negative/30 bg-raised p-6 text-center">
             <AlertCircle className="mx-auto text-negative" size={28} aria-hidden="true" />
             <h2 className="mt-3 text-lg font-semibold">Questionnaire unavailable</h2>
             <p className="mt-2 text-sm leading-relaxed text-muted">{error}</p>
@@ -138,7 +138,7 @@ export function PublicRiskProfiler() {
 
         {screen === 'assessment' && (
           <>
-            <section className="mb-8 max-w-3xl">
+            <section className="public-risk-profiler__intro mb-8 max-w-3xl">
               <div className="flex items-center gap-2 text-sm font-semibold text-ink"><ClipboardList size={17} className="text-accent" aria-hidden="true" /> A short, private questionnaire</div>
               <p className="mt-3 text-sm leading-relaxed text-muted">There are fourteen questions about your financial time horizon, ability to take risk, comfort with market changes and investing experience. Please answer based on your own circumstances. Your progress is saved automatically, so you can return to this link later.</p>
             </section>
@@ -152,7 +152,7 @@ export function PublicRiskProfiler() {
               onViewReport={() => void submit()}
               clientMode
             />
-            {(submitting || savingDraft) && <div className="fixed inset-x-0 bottom-5 z-50 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm text-white shadow-lg">{submitting ? 'Submitting your responses…' : 'Saving your progress…'}</div>}
+            {(submitting || savingDraft) && <div className="public-risk-profiler__save-state fixed inset-x-0 bottom-5 z-50 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-sm text-white shadow-lg">{submitting ? 'Submitting your responses…' : 'Saving your progress…'}</div>}
           </>
         )}
 
@@ -165,6 +165,6 @@ export function PublicRiskProfiler() {
 function ClientConfirmation({ token, confirmedAt, onConfirmed }: { token: string; confirmedAt: string | null; onConfirmed: (record: RiskAssessmentRecord) => void }) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (confirmedAt) return <p className="mx-auto mt-6 max-w-2xl rounded-lg border border-positive/30 bg-positive/5 p-4 text-sm text-positive">You confirmed this reviewed risk profile on {new Date(confirmedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}.</p>;
-  return <section className="mx-auto mt-6 max-w-2xl rounded-lg border border-accent/30 bg-accent-soft p-5"><h2 className="font-semibold text-ink">Your adviser has reviewed this profile</h2><p className="mt-1 text-sm text-muted">Please confirm that this reflects your current circumstances, or contact your adviser if it does not.</p>{error && <p className="mt-3 text-sm text-negative">{error}</p>}<button type="button" onClick={() => { setWorking(true); setError(null); void confirmPublicRiskAssessment(token).then(onConfirmed).catch((cause) => setError(cause instanceof ApiRequestError ? cause.message : 'Could not record your confirmation.')).finally(() => setWorking(false)); }} disabled={working} className="mt-4 rounded-md bg-ink px-3 py-2 text-sm font-medium text-white disabled:opacity-60">{working ? 'Confirming…' : 'Confirm this profile'}</button></section>;
+  if (confirmedAt) return <p className="public-risk-profiler__confirmed mx-auto mt-6 max-w-2xl rounded-lg border border-positive/30 bg-positive/5 p-4 text-sm text-positive">You confirmed this reviewed risk profile on {new Date(confirmedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}.</p>;
+  return <section className="public-risk-profiler__confirmation mx-auto mt-6 max-w-2xl rounded-lg border border-accent/30 bg-accent-soft p-5"><h2 className="font-semibold text-ink">Your adviser has reviewed this profile</h2><p className="mt-1 text-sm text-muted">Please confirm that this reflects your current circumstances, or contact your adviser if it does not.</p>{error && <p className="mt-3 text-sm text-negative">{error}</p>}<button type="button" onClick={() => { setWorking(true); setError(null); void confirmPublicRiskAssessment(token).then(onConfirmed).catch((cause) => setError(cause instanceof ApiRequestError ? cause.message : 'Could not record your confirmation.')).finally(() => setWorking(false)); }} disabled={working} className="mt-4 rounded-md bg-ink px-3 py-2 text-sm font-medium text-white disabled:opacity-60">{working ? 'Confirming…' : 'Confirm this profile'}</button></section>;
 }

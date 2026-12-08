@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { SlidersHorizontal, Save, Activity, X, Globe } from 'lucide-react';
+import { SlidersHorizontal, Save, Activity, X } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useCalculator } from '../context/CalculatorContext';
 import { planStatus } from '../lib/planState';
 import { SaveIndicator } from '../components/ui/SaveIndicator';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { Button } from '../components/ui/Button';
+import { CurrencySelect } from '../components/ui/CurrencySelect';
 import { formatReportingCurrency, toInr } from '../lib/formatters';
 import { cn } from '../lib/utils';
 import { WorkflowFooter } from '../components/layout/WorkflowFooter';
@@ -192,13 +193,6 @@ export const MasterPlan = ({ defaultStep = 'profile' }: { defaultStep?: string }
   );
   const netBalanceSheet = wealthResult.netWorth - totalLiabilities;
   const debtToAssetRatio = wealthResult.netWorth > 0 ? (totalLiabilities / wealthResult.netWorth) * 100 : 0;
-  const currencyOptions = useMemo(
-    () =>
-      Object.keys(assumptions?.fx || {}).sort((a, b) =>
-        a === 'INR' ? -1 : b === 'INR' ? 1 : a.localeCompare(b),
-      ),
-    [assumptions?.fx],
-  );
   const formatOutputCompact = (amountInInr: number) =>
     formatReportingCurrency(amountInInr, inputs.reportingCurrency, assumptions.fx, true);
   const annualIncomeInInr = wealthResult.annualIncome;
@@ -228,9 +222,9 @@ export const MasterPlan = ({ defaultStep = 'profile' }: { defaultStep?: string }
     : undefined;
 
   return (
-    <div className="pb-8">
+    <div className="plan-workspace pb-8">
       {/* Studio header — household identity, key metrics, actions */}
-      <header className="border-b border-border pb-5 mb-6">
+      <header className="plan-workspace-header mb-6">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2.5 flex-wrap mb-1.5"><span className="eyebrow">Plan / {activeStepMeta?.label || 'Overview'}</span><StatusBadge status={planStatus(inputs)} /></div>
@@ -275,21 +269,7 @@ export const MasterPlan = ({ defaultStep = 'profile' }: { defaultStep?: string }
 
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
             {/* Live Presentation Currency Selector */}
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-border bg-surface text-xs shadow-xs" title="Presentation Currency (converts all plan outputs live)">
-              <Globe size={13} className="text-accent shrink-0" aria-hidden="true" />
-              <label htmlFor="master-plan-currency-select" className="text-[10px] font-mono text-muted font-medium">Currency</label>
-              <select
-                id="master-plan-currency-select"
-                value={inputs.reportingCurrency || 'INR'}
-                onChange={(e) => updateInputs({ reportingCurrency: e.target.value })}
-                className="bg-transparent text-ink font-semibold border-none focus:outline-none cursor-pointer text-xs pr-1"
-                aria-label="Plan presentation currency"
-              >
-                {currencyOptions.map((code) => (
-                  <option key={code} value={code} className="bg-raised text-ink">{code}</option>
-                ))}
-              </select>
-            </div>
+            <CurrencySelect compact label="Currency" value={inputs.reportingCurrency || 'INR'} onChange={(currency) => updateInputs({ reportingCurrency: currency })} className="master-plan__currency-select" />
 
             <SaveIndicator status={saveStatus} />
             <Button

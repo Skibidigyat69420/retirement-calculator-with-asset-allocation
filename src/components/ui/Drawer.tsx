@@ -22,11 +22,19 @@ export const Drawer = ({
   side = 'right',
 }: DrawerProps) => {
   const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+
+  // Pages commonly provide an inline close callback. Keep the latest callback
+  // without treating it as a reason to re-run the dialog focus effect: doing
+  // so would steal focus from a controlled field after every keystroke.
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     document.addEventListener('keydown', handleKey);
     document.body.style.overflow = 'hidden';
@@ -35,7 +43,7 @@ export const Drawer = ({
       document.removeEventListener('keydown', handleKey);
       document.body.style.overflow = '';
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
