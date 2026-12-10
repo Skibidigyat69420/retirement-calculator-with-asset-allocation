@@ -185,7 +185,11 @@ export const Sidebar = ({ mobileOpen, onClose }: SidebarProps) => {
             className={cn('block', collapsed ? 'px-0' : 'px-1')}
             aria-label="SoundThesis Capital home"
           >
-            {collapsed ? <BrandLogo variant="mark" height={26} /> : <BrandLogo height={24} />}
+            {collapsed ? (
+              <span className="inline-flex h-[26px] min-w-[30px] items-center justify-center font-display text-[13px] font-semibold leading-none tracking-[-0.08em] text-ink">
+                ST.
+              </span>
+            ) : <BrandLogo height={24} />}
           </Link>
           {!collapsed && (
             <button

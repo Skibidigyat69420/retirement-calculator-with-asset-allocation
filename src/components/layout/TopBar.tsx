@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import { Menu, Search, User, Users, RotateCcw, ChevronDown, LogOut, Save, FileText } from 'lucide-react';
 import { navItems } from './navItems';
-import { BrandLogo } from './BrandMark';
 import { CommandPalette } from './CommandPalette';
 import { Avatar } from '../ui/Avatar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -129,7 +128,9 @@ export const TopBar = ({ onMenuClick, mobileOpen }: TopBarProps) => {
               <Menu size={18} strokeWidth={1.7} />
             </button>
             <Link to="/" aria-label="SoundThesis Capital home" className="shrink-0 text-ink">
-              <BrandLogo variant="mark" height={24} />
+              <span className="inline-flex h-6 min-w-[28px] items-center justify-center font-display text-[13px] font-semibold leading-none tracking-[-0.08em]">
+                ST.
+              </span>
             </Link>
             <span className="hidden sm:inline text-[13px] font-medium text-ink truncate">{label}</span>
           </div>

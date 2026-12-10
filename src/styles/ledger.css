@@ -57,18 +57,24 @@ kbd { border-bottom-width: 1px; border-radius: 4px; background: var(--color-surf
   border-right: 1px solid var(--color-border);
   box-shadow: none;
 }
+.brand-rail :where(.text-ink) { color: var(--color-ink); }
+.brand-rail :where(.text-ink-soft) { color: var(--color-ink-soft); }
+.brand-rail :where(.text-muted) { color: var(--color-muted); }
+.brand-rail :where(.text-faint) { color: var(--color-faint); }
 .brand-rail::after { content: none; }
 .brand-rail nav a[aria-current="page"] {
-  background: var(--color-surface);
-  color: var(--color-ink);
+  background: var(--color-deep);
+  color: var(--color-on-inkfill);
   font-weight: 600;
-  box-shadow: 0 0 0 1px var(--color-border), 0 1px 2px rgba(20, 22, 24, 0.04);
+  box-shadow: none;
 }
 .dark .brand-rail nav a[aria-current="page"] {
-  background: var(--color-raised);
-  box-shadow: 0 0 0 1px var(--color-border);
+  background: var(--color-nav-active-bg, var(--color-raised));
+  color: var(--color-ink);
+  box-shadow: none;
 }
-.brand-rail nav a[aria-current="page"] svg { color: var(--color-ink); }
+.brand-rail nav a[aria-current="page"] :where(span, svg) { color: var(--color-on-inkfill); }
+.dark .brand-rail nav a[aria-current="page"] :where(span, svg) { color: var(--color-ink); }
 .brand-rail nav a:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
 .sidebar-tool-group-button:hover { background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
 
@@ -1325,6 +1331,89 @@ a[role="button"]:active { transform: none; }
 .dark .bg-accent:is(.text-white, .text-on-inkfill),
 .dark .bg-positive.text-white,
 .dark .bg-accent-strong.text-white { color: #0F1A16; }
+
+/* Champagne/ice accents are intentionally light; their content uses the
+   supplied foreground token instead of the default white button label. */
+.bg-accent:is(.text-white, .text-on-inkfill),
+.bg-accent-strong:is(.text-white, .text-on-inkfill) { color: var(--color-on-accent); }
+
+/* Auth surfaces follow the product palettes too: 01 in light mode, 03 in dark. */
+.auth2-story { background: #F6F3EC; color: #1A2024; }
+.auth2-story .auth2-grid {
+  background-image:
+    linear-gradient(rgba(20, 49, 55, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(20, 49, 55, 0.06) 1px, transparent 1px);
+}
+.auth2-orb-a { background: #B9D4D0; }
+.auth2-orb-b { background: #C9D4D2; }
+.auth2-orb-c { background: #9FBFC0; }
+.auth2 .auth2-headline,
+.auth2 .auth2-headline .auth2-word,
+.auth2-features strong { color: #173437; }
+.auth2 .auth2-headline .auth2-accent,
+.auth2-accent,
+.auth2-kicker { color: #183642; }
+.auth2-underline path { stroke: #C6B094; }
+.auth2-lede { color: #526769; }
+.auth2-features small { color: #718082; }
+.auth2-feature-icon { background: #F0E9DE; border-color: #E1D2BC; color: #183642; }
+.auth2-plan-canvas__paper { background: linear-gradient(rgba(20, 49, 55, 0.055) 1px, transparent 1px), linear-gradient(90deg, rgba(20, 49, 55, 0.055) 1px, transparent 1px), rgba(255, 255, 255, 0.62); }
+.auth2-plan-canvas__header { color: #526769; }
+.auth2-plan-canvas__header i { border-color: #C7D3D0; color: #596965; }
+.auth2-plan-canvas__path-base { stroke: #C9D8D5; }
+.auth2-plan-canvas__milestone-halo,
+.auth2-plan-canvas__milestone { fill: #FFFFFF; stroke: #BFCAC7; }
+.auth2-plan-canvas__map .is-active .auth2-plan-canvas__milestone { fill: #183642; stroke: #183642; }
+.auth2-plan-canvas__icon { stroke: #59737A; }
+.auth2-plan-canvas__map .is-active .auth2-plan-canvas__icon { stroke: #FFFFFF; }
+.auth2-plan-canvas__milestone-label { fill: #526769; }
+.auth2-plan-sheet { border-color: rgba(20, 49, 55, 0.12); background: rgba(255, 255, 255, 0.94); box-shadow: 0 0.75rem 1.5rem rgba(20, 49, 55, 0.08); }
+.auth2-plan-sheet > span,
+.auth2-plan-canvas figcaption { color: #687779; }
+.auth2-plan-sheet--allocation i:nth-child(1) { background: #175E5A; }
+.auth2-plan-sheet--allocation i:nth-child(2) { background: #788E8B; }
+.auth2-plan-sheet--allocation i:nth-child(3),
+.auth2-plan-sheet--projection path { background: #4D7B91; stroke: #4D7B91; }
+.auth2-panel { background: #183642; color: #FFFFFF; }
+.auth2-panel::before { background: rgba(185, 212, 208, 0.16); }
+.auth2-panel::after { background: rgba(159, 191, 192, 0.15); }
+.auth2-panel .auth2-tabs { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.2); }
+.auth2-panel .auth2-tab { color: rgba(255, 255, 255, 0.7); }
+.auth2-panel .auth2-tab[aria-selected="true"] { color: #122E34; }
+.auth2-panel .auth2-tab-pill { background: #FFFFFF; }
+.auth2-panel .auth2-heading h2,
+.auth2-panel .auth2-field-label,
+.auth2-panel .auth2-link:hover { color: #FFFFFF; }
+.auth2-panel .auth2-heading p { color: rgba(255, 255, 255, 0.74); }
+.auth2-panel .auth2-mode-context,
+.auth2-panel .auth2-link { color: #C1D0CF; }
+.auth2-panel .auth2-input,
+.auth2-panel .auth2-input:focus-within { background: #FFFFFF; }
+.auth2-panel .auth2-input input { color: #122E34; }
+.auth2-panel .auth2-input input::placeholder { color: #758587; }
+.auth2-panel .auth2-input-icon { color: #183642; }
+.auth2-panel .auth2-input:focus-within .auth2-input-icon { color: #112B35; }
+.auth2-panel .auth2-reveal { color: #526769; }
+.auth2-panel .auth2-reveal:hover { color: #122E34; background: #E1E8E6; }
+.auth2-panel .auth2-submit { background: #122E34; color: #FFFFFF; }
+.auth2-panel .auth2-submit:not(:disabled):hover { background: #112B35; }
+.auth2-panel .auth2-strength-label,
+.auth2-panel .auth2-footer { color: rgba(252, 251, 248, 0.64); }
+.auth2-panel .auth2-strength span { background: rgba(252, 251, 248, 0.22); }
+.auth2-panel .auth2-footer { border-top-color: rgba(252, 251, 248, 0.16); }
+
+.dark .auth2-story { background: #0E151B; color: #F0F4F7; }
+.dark .auth2-story .auth2-headline,
+.dark .auth2-story .auth2-headline .auth2-word,
+.dark .auth2-story .auth2-features strong { color: #F0F4F7; }
+.dark .auth2-story .auth2-lede,
+.dark .auth2-story .auth2-features small { color: #91A7AF; }
+.dark .auth2-orb-a { background: #1B4A58; }
+.dark .auth2-orb-b { background: #23404C; }
+.dark .auth2-orb-c { background: #1A3540; }
+.dark .auth2-panel { background: #151F28; }
+.dark .auth2-panel .auth2-submit { background: #B8CBD8; color: #0E151B; }
+.dark .auth2-panel .auth2-submit:not(:disabled):hover { background: #9FB6C7; }
 
 /* Phones: leave room for the menu button and mark beside the switcher. */
 @media (max-width: 639px) {

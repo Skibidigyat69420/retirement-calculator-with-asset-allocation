@@ -107,49 +107,62 @@
    tabular numbers everywhere. Structure comes from hairlines and spacing;
    colour is reserved for actions and for the meaning of a number. */
 :root {
-  --color-canvas: #F9F1E5;
-  --color-background: #F9F1E5;
-  --color-surface: #FFFDF9;
+  /* 01 — Pacific Petrol & Champagne Pewter */
+  --bg-canvas: #F6F3EC;
+  --bg-sidebar: #EFEBE1;
+  --bg-surface: #FFFFFF;
+  --border-subtle: #E3DDD1;
+  --brand-primary: #183642;
+  --brand-primary-fg: #FFFFFF;
+  --brand-accent: #C6B094;
+  --brand-accent-hover: #B59D7F;
+  --brand-accent-fg: #182226;
+  --text-primary: #1A2024;
+  --text-secondary: #62686B;
+  --color-canvas: #F6F3EC;
+  --color-background: #F6F3EC;
+  --color-surface: #FFFFFF;
   --color-raised: #FFFFFF;
-  --color-sunken: #F1E7D8;
-  --color-inset: #E9DDCD;
+  --color-sunken: #F0ECE3;
+  --color-inset: #E9E3D8;
   --color-elevated: #FFFFFF;
-  --color-rail: #F3E9DC;
-  --color-deep: #000000;
-  --color-inkfill: #000000;
-  --color-on-inkfill: #F9F1E5;
-  --color-overlay: rgba(0, 0, 0, 0.42);
+  --color-rail: #EFEBE1;
+  --color-deep: #183642;
+  --color-inkfill: #183642;
+  --color-on-inkfill: #FFFFFF;
+  --color-overlay: rgba(10, 31, 36, 0.48);
 
-  --color-border: #D9CCBD;
-  --color-border-strong: #BEB1A2;
-  --color-border-subtle: #EAE0D4;
+  --color-border: #D7D0C4;
+  --color-border-strong: #C9C0B2;
+  --color-border-subtle: #E3DDD1;
 
-  --color-ink: #000000;
-  --color-ink-soft: #34302C;
-  --color-muted: #65707A;
-  --color-faint: #8D969E;
+  --color-ink: #1A2024;
+  --color-ink-soft: #434A4D;
+  --color-muted: #62686B;
+  --color-faint: #929899;
 
-  --color-accent: #000000;
-  --color-accent-strong: #27221E;
-  --color-accent-soft: #EAE0D4;
-  --color-accent-softer: #F5EDE2;
+  --color-accent: #C6B094;
+  --color-accent-strong: #B59D7F;
+  --color-accent-soft: #F0E9DE;
+  --color-accent-softer: #F8F4ED;
+  --color-on-accent: #182226;
 
-  --color-brass: #A66E44;
-  --color-brass-strong: #79502F;
-  --color-brass-soft: #F5E6D7;
+  --color-brass: #C6B094;
+  --color-brass-strong: #B59D7F;
+  --color-brass-soft: #F0E9DE;
 
-  --color-positive: #2D7650;
-  --color-positive-soft: #E3F0E8;
-  --color-negative: #AE3F3B;
-  --color-negative-soft: #F8E8E6;
-  --color-warning: #94601D;
-  --color-warning-soft: #F6ECDC;
-  --color-info: #2E5C82;
-  --color-info-soft: #E5EDF4;
+  --color-positive: #3C696A;
+  --color-positive-soft: #E5EFED;
+  --color-negative: #5A7281;
+  --color-negative-soft: #E8EEF1;
+  --color-warning: #7C817D;
+  --color-warning-soft: #EFF0EC;
+  --color-info: #547583;
+  --color-info-soft: #E7EEF0;
 
-  --color-focus-ring: #000000;
-  --color-navy: #000000;
-  --color-navy-dark: #000000;
+  --color-focus-ring: #183642;
+  --color-navy: #183642;
+  --color-navy-dark: #112B35;
 
   --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --font-display: "Source Serif 4", Georgia, "Times New Roman", serif;
@@ -167,79 +180,94 @@
   --radius-2xl: 14px;
 
   /* Asset classes: one hue each, close in weight so no class shouts. */
-  --color-asset-equity: #1E5A4B;
-  --color-asset-debt: #4A759B;
-  --color-asset-gold: #B08A4F;
-  --color-asset-realestate: #A3664C;
-  --color-asset-liquid: #7FA699;
-  --color-asset-other: #B7B3A9;
+  --color-asset-equity: #315E61;
+  --color-asset-debt: #63818D;
+  --color-asset-gold: #A49F91;
+  --color-asset-realestate: #687E82;
+  --color-asset-liquid: #8EA7A5;
+  --color-asset-other: #B4B8B5;
 
   --shadow-card: 0 1px 2px rgba(20, 22, 24, 0.04);
   --shadow-card-hover: 0 1px 2px rgba(20, 22, 24, 0.05);
   --shadow-raised: 0 2px 6px rgba(20, 22, 24, 0.06);
   --shadow-elevated: 0 8px 24px rgba(20, 22, 24, 0.08);
   --shadow-popover: 0 12px 32px rgba(20, 22, 24, 0.12), 0 1px 3px rgba(20, 22, 24, 0.06);
-  --shadow-glow: 0 0 0 3px #E2EDE8;
+  --shadow-glow: 0 0 0 3px #E1E8E6;
 }
 
 .dark {
-  --color-canvas: #1C1715;
-  --color-background: #1C1715;
-  --color-surface: #241E1B;
-  --color-raised: #2C2521;
-  --color-sunken: #171210;
-  --color-inset: #120E0C;
-  --color-elevated: #322A26;
-  --color-rail: #171210;
-  --color-deep: #F9F1E5;
-  --color-inkfill: #F9F1E5;
-  --color-on-inkfill: #1C1715;
-  --color-overlay: rgba(10, 7, 6, 0.68);
+  /* 03 — Deep Ocean & Frosted Platinum */
+  --bg-canvas: #0E151B;
+  --bg-sidebar: #0A1015;
+  --bg-surface: #151F28;
+  --border-subtle: #243340;
+  --brand-primary: #B8CBD8;
+  --brand-primary-fg: #0E151B;
+  --brand-accent: #9FB6C7;
+  --brand-accent-hover: #8CA6B9;
+  --brand-accent-fg: #0E151B;
+  --nav-active-bg: #1F3240;
+  --text-primary: #F0F4F7;
+  --text-secondary: #8E9FAD;
+  --color-canvas: #0E151B;
+  --color-background: #0E151B;
+  --color-surface: #151F28;
+  --color-raised: #1A2630;
+  --color-sunken: #0A1015;
+  --color-inset: #080E13;
+  --color-elevated: #1B2833;
+  --color-rail: #0A1015;
+  --color-deep: #B8CBD8;
+  --color-inkfill: #B8CBD8;
+  --color-on-inkfill: #0E151B;
+  --color-overlay: rgba(4, 10, 15, 0.72);
 
-  --color-border: #403530;
-  --color-border-strong: #5C4C45;
-  --color-border-subtle: #302721;
+  --color-border: #2D3E4B;
+  --color-border-strong: #3C5160;
+  --color-border-subtle: #243340;
 
-  --color-ink: #F9F1E5;
-  --color-ink-soft: #E0D2C2;
-  --color-muted: #AEA29A;
-  --color-faint: #817670;
+  --color-ink: #F0F4F7;
+  --color-ink-soft: #CDD8DE;
+  --color-muted: #8E9FAA;
+  --color-faint: #657681;
 
-  --color-accent: #E2A9C9;
-  --color-accent-strong: #F0BED8;
-  --color-accent-soft: rgba(226, 169, 201, 0.16);
-  --color-accent-softer: rgba(226, 169, 201, 0.08);
+  --color-accent: #9FB6C7;
+  --color-accent-strong: #8CA6B9;
+  --color-accent-soft: rgba(159, 182, 199, 0.18);
+  --color-accent-softer: rgba(159, 182, 199, 0.09);
+  --color-on-accent: #0E151B;
+  --color-nav-active-bg: #1F3240;
 
-  --color-brass: #E5B47D;
-  --color-brass-strong: #F0C89A;
-  --color-brass-soft: rgba(229, 180, 125, 0.14);
+  --color-brass: #9FB6C7;
+  --color-brass-strong: #8CA6B9;
+  --color-brass-soft: rgba(159, 182, 199, 0.14);
 
-  --color-positive: #9CCFA7;
-  --color-positive-soft: rgba(156, 207, 167, 0.14);
-  --color-negative: #F29B92;
-  --color-negative-soft: rgba(242, 155, 146, 0.14);
-  --color-warning: #F0C47B;
-  --color-warning-soft: rgba(240, 196, 123, 0.14);
-  --color-info: #9EBBE5;
-  --color-info-soft: rgba(158, 187, 229, 0.14);
+  --color-positive: #A4C1C2;
+  --color-positive-soft: rgba(164, 193, 194, 0.15);
+  --color-negative: #AABCC7;
+  --color-negative-soft: rgba(170, 188, 199, 0.15);
+  --color-warning: #C2CBC9;
+  --color-warning-soft: rgba(194, 203, 201, 0.15);
+  --color-info: #9FB6C7;
+  --color-info-soft: rgba(159, 182, 199, 0.15);
 
-  --color-focus-ring: #E2A9C9;
-  --color-navy: #F9F1E5;
-  --color-navy-dark: #F9F1E5;
+  --color-focus-ring: #B8CBD8;
+  --color-navy: #B8CBD8;
+  --color-navy-dark: #B8CBD8;
 
-  --color-asset-equity: #9CCFA7;
-  --color-asset-debt: #9EBBE5;
-  --color-asset-gold: #E5B47D;
-  --color-asset-realestate: #E6987E;
-  --color-asset-liquid: #D0B4D8;
-  --color-asset-other: #817670;
+  --color-asset-equity: #A4C1C2;
+  --color-asset-debt: #9FB6C7;
+  --color-asset-gold: #B7C5CA;
+  --color-asset-realestate: #86A7B6;
+  --color-asset-liquid: #B1C8CB;
+  --color-asset-other: #657681;
 
   --shadow-card: none;
   --shadow-card-hover: none;
   --shadow-raised: 0 2px 6px rgba(0, 0, 0, 0.3);
   --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.35);
   --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.04);
-  --shadow-glow: 0 0 0 3px rgba(109, 179, 154, 0.2);
+  --shadow-glow: 0 0 0 3px rgba(159, 182, 199, 0.22);
 }
 
 @layer base {
@@ -2525,8 +2553,13 @@ select option { background: var(--color-raised); color: var(--color-ink); }
   -webkit-backdrop-filter: blur(10px);
 }
 .client-create-dialog {
-  width: min(100%, 680px);
+  position: fixed;
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  width: min(calc(100vw - 2rem), 680px);
   max-height: calc(100vh - 2rem);
+  margin: 0;
   overflow: auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-2xl);
@@ -2535,6 +2568,7 @@ select option { background: var(--color-raised); color: var(--color-ink); }
   box-shadow: var(--shadow-elevated);
   backdrop-filter: blur(32px) saturate(160%);
   -webkit-backdrop-filter: blur(32px) saturate(160%);
+  transform: translate(-50%, -50%);
 }
 .client-create-dialog > header {
   display: flex;
@@ -2643,34 +2677,45 @@ select option { background: var(--color-raised); color: var(--color-ink); }
 
 /* ═══ Client dossier — a calm 16:9 deck on screen and in print ═══ */
 .dossier-workspace {
-  /* The dossier is a client-facing document, so it deliberately keeps one
-     readable light palette even if the application shell is in dark mode. */
+  /* The dossier stays print-friendly, but uses the same 01 family as the
+     application instead of an unrelated blue-grey theme. */
   color-scheme: light;
-  --color-background: #F4F6F9;
-  --color-canvas: #F4F6F9;
+  --color-background: #F6F3EC;
+  --color-canvas: #F6F3EC;
   --color-surface: #FFFFFF;
   --color-raised: #FFFFFF;
-  --color-sunken: #EEF2F7;
-  --color-border: #D5DAE3;
-  --color-border-strong: #A8B2C1;
-  --color-ink: #1A1E27;
-  --color-ink-soft: #3D4655;
-  --color-muted: #5B6474;
-  --color-faint: #6E7788;
+  --color-sunken: #EFEBE1;
+  --color-border: #E3DDD1;
+  --color-border-strong: #C9C0B2;
+  --color-ink: #1A2024;
+  --color-ink-soft: #434A4D;
+  --color-muted: #62686B;
+  --color-faint: #929899;
   --color-on-inkfill: #FFFFFF;
   --deck-paper: #FFFFFF;
-  --deck-ink: #1A1E27;
-  --deck-rule: #D5DAE3;
-  background: #F4F6F9;
-  color: #1A1E27;
+  --deck-ink: #1A2024;
+  --deck-rule: #E3DDD1;
+  background: #F6F3EC;
+  color: #1A2024;
 }
-.dossier-workspace .text-ink { color: #17201D; }
-.dossier-workspace .text-ink-soft { color: #44504A; }
+.dossier-workspace .text-ink { color: var(--color-ink); }
+.dossier-workspace .text-ink-soft { color: var(--color-ink-soft); }
 .dossier-workspace .text-muted,
-.dossier-workspace .text-faint { color: #5B6861; }
+.dossier-workspace .text-faint { color: var(--color-muted); }
 .dossier-workspace .bg-surface,
 .dossier-workspace .bg-raised { background-color: #FFFFFF; }
-.dossier-workspace .bg-sunken { background-color: #EEF0EB; }
+.dossier-workspace .bg-sunken { background-color: var(--color-sunken); }
+.dossier-workspace :is(.dossier-signal-header > div + div, .dossier-position-hero, .dossier-proposal-table-head, .dossier-allocation-head, .dossier-risk-hero) {
+  background: var(--color-deep);
+  color: var(--color-on-inkfill);
+}
+.dossier-workspace :is(.dossier-signal, .dossier-position-register, .dossier-proposed-changes, .dossier-allocation-lead, .dossier-allocation-table, .dossier-risk-register, .dossier-rationale-panel) {
+  border-color: var(--color-border);
+}
+.dossier-workspace :is(.dossier-position-register > div, .dossier-proposal-row, .dossier-proposal-row span, .dossier-allocation-lead > div, .dossier-allocation-row, .dossier-allocation-row > span, .dossier-sleeve-group > strong, .dossier-risk-register > div) {
+  border-color: var(--color-border-subtle);
+}
+.dossier-workspace .dossier-risk-track { background: var(--color-sunken); }
 .dossier-toolbar {
   min-height: 56px;
   padding: 0.65rem 0.85rem;
@@ -3631,3 +3676,16 @@ select option { background: var(--color-raised); color: var(--color-ink); }
     -webkit-backdrop-filter: none;
   }
 }
+
+/* The client-facing dossier belongs to the same 01 palette as the workspace. */
+.dossier-workspace :is(.dossier-signal-header > div + div, .dossier-position-hero, .dossier-proposal-table-head, .dossier-allocation-head, .dossier-risk-hero) {
+  background: var(--color-deep);
+  color: var(--color-on-inkfill);
+}
+.dossier-workspace :is(.dossier-signal, .dossier-position-register, .dossier-proposed-changes, .dossier-allocation-lead, .dossier-allocation-table, .dossier-risk-register, .dossier-rationale-panel) {
+  border-color: var(--color-border);
+}
+.dossier-workspace :is(.dossier-position-register > div, .dossier-proposal-row, .dossier-proposal-row span, .dossier-allocation-lead > div, .dossier-allocation-row, .dossier-allocation-row > span, .dossier-sleeve-group > strong, .dossier-risk-register > div) {
+  border-color: var(--color-border-subtle);
+}
+.dossier-workspace .dossier-risk-track { background: var(--color-sunken); }
