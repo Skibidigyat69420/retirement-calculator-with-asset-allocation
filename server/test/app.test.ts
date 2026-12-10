@@ -44,6 +44,11 @@ test('API persists a client workspace, versions plans, and manages reports', asy
     assert.equal(client.response.statusCode, 201);
     const clientId = client.body.id as string;
 
+    const starterPlans = await request(app, { method: 'GET', url: `/api/v1/clients/${clientId}/plans`, headers });
+    assert.equal(starterPlans.response.statusCode, 200);
+    assert.equal(starterPlans.body.data.length, 1);
+    assert.equal(starterPlans.body.data[0].name, "Aarav's Master Plan");
+
     const asset = await request(app, {
       method: 'POST',
       url: `/api/v1/clients/${clientId}/assets`,
@@ -228,6 +233,14 @@ test('client risk-profiler links retain a separate completed questionnaire that 
     const applied = await request(app, { method: 'POST', url: `/api/v1/clients/${client.body.id}/risk-profile/applied`, headers });
     assert.equal(applied.response.statusCode, 200);
     assert.equal(applied.body.workflowStatus, 'applied');
+    const appliedWorkspace = await request(app, { method: 'GET', url: `/api/v1/clients/${client.body.id}/workspace`, headers });
+    assert.equal(appliedWorkspace.body.riskProfile.workflowStatus, 'applied');
+    assert.deepEqual(appliedWorkspace.body.riskProfile.answers, answers);
+    const isolatedClient = await request(app, {
+      method: 'POST', url: '/api/v1/clients', headers, payload: { firstName: 'Separate', lastName: 'Household' },
+    });
+    const isolatedWorkspace = await request(app, { method: 'GET', url: `/api/v1/clients/${isolatedClient.body.id}/workspace`, headers });
+    assert.deepEqual(isolatedWorkspace.body.riskProfile, { data: null });
     const history = await request(app, { method: 'GET', url: `/api/v1/clients/${client.body.id}/risk-profile/history`, headers });
     assert.equal(history.response.statusCode, 200);
     assert.ok(history.body.data.length >= 3);
@@ -780,6 +793,15 @@ test('the workspace endpoint opens a household in one request and respects acces
     assert.equal(workspace.body.plan.id, plan.body.id);
     assert.equal(workspace.body.plan.currentVersion.inputSnapshot.retirementAge, 60);
     assert.deepEqual(workspace.body.riskProfile, { data: null });
+
+    const newHousehold = await request(app, { method: 'POST', url: '/api/v1/clients', headers: owner, payload: { firstName: 'Single', lastName: 'Load' } });
+    const plansBeforeOpen = await request(app, { method: 'GET', url: `/api/v1/clients/${newHousehold.body.id}/plans`, headers: owner });
+    assert.equal(plansBeforeOpen.body.data.length, 1);
+    assert.equal(plansBeforeOpen.body.data[0].name, "Single's Master Plan");
+    const firstOpen = await request(app, { method: 'GET', url: `/api/v1/clients/${newHousehold.body.id}/workspace`, headers: owner });
+    assert.equal(firstOpen.response.statusCode, 200);
+    assert.equal(firstOpen.body.plan.name, 'Single\'s Master Plan');
+    assert.match(firstOpen.response.headers['server-timing'] ?? '', /workspace;dur=/);
 
     const list = await request(app, { method: 'GET', url: '/api/v1/clients', headers: owner });
     assert.equal(list.body.data.find((row: { id: string }) => row.id === client.body.id)?.financialSummary.netWorth, 1_000_000);

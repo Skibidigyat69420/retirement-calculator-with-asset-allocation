@@ -47,7 +47,7 @@ export const WorkspaceContextBar = () => {
       <div className="flex shrink-0 items-center gap-1.5">
         <Link to="/clients" className="workspace-context-action">
           <ArrowLeftRight size={13} strokeWidth={1.7} />
-          <span className="hidden sm:inline">Switch household</span>
+          <span className="hidden sm:inline">Households</span>
         </Link>
         <span
           className="workspace-context-saved"

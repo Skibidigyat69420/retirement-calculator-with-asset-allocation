@@ -304,6 +304,13 @@ function sumAmount(items: Record<string, unknown>[]): number {
   return items.reduce((total, item) => total + amount(item), 0);
 }
 
+/** Exposes server work in browser devtools without logging private household data. */
+function setServerTiming(reply: FastifyReply, timings: Record<string, number>) {
+  reply.header('server-timing', Object.entries(timings)
+    .map(([name, duration]) => `${name};dur=${Math.max(0, duration).toFixed(1)}`)
+    .join(', '));
+}
+
 function toClientSummary(client: ClientRecord, profile = emptyProfile()) {
   const assets = profile.assets.filter((item) => item.status !== 'archived');
   const liabilities = profile.liabilities.filter((item) => item.status !== 'archived');
@@ -329,7 +336,10 @@ function toClientSummary(client: ClientRecord, profile = emptyProfile()) {
 
 function planResponse(plan: Plan) {
   const currentVersion = plan.versions.find((version) => version.id === plan.currentVersionId) ?? null;
-  return { ...plan, currentVersion };
+  // A workspace only needs the active snapshot. Do not transfer a household's
+  // entire version history every time an adviser opens it.
+  const { versions: _versions, ...summary } = plan;
+  return { ...summary, currentVersion };
 }
 
 function fullNameFromSupabase(user: SupabaseUser): string | null {
@@ -627,10 +637,20 @@ export async function buildApp(store: AppStore = createStore()) {
   });
 
   app.get('/api/v1/clients', async (request, reply) => {
+    const startedAt = performance.now();
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
+    const listedAt = performance.now();
     const rows = (await store.listClients(scoped.organizationId)).filter((client) => hasPracticeWideClientAccess(scoped.actor, scoped.organizationId) || client.assignedPractitioners.some((assignment) => assignment.userId === scoped.actor.user.id));
+    const profilesStartedAt = performance.now();
     const profiles = await store.getProfiles(scoped.organizationId, rows.map((client) => client.id));
+    const mappedAt = performance.now();
+    setServerTiming(reply, {
+      auth: listedAt - startedAt,
+      directory: profilesStartedAt - listedAt,
+      profiles: mappedAt - profilesStartedAt,
+      total: mappedAt - startedAt,
+    });
     return { data: rows.map((client) => toClientSummary(client, profiles.get(client.id) ?? emptyProfile())) };
   });
 
@@ -672,7 +692,16 @@ export async function buildApp(store: AppStore = createStore()) {
     if (!requireWriteAccess(reply, scoped.actor, scoped.organizationId)) return;
     const body = z.object({ firstName: z.string().trim().min(1), lastName: z.string().trim().min(1), preferredName: z.string().trim().optional(), email: z.string().email().optional(), phone: z.string().trim().optional() }).parse(request.body);
     const client = await store.createClient(scoped.organizationId, scoped.actor.user, body);
+    // Every new household is ready to open immediately. This avoids a write
+    // on first workspace visit, which previously delayed the opening flow.
+    const starterPlan = await store.createPlan(
+      scoped.organizationId,
+      client.id,
+      `${client.preferredName || client.firstName || 'Client'}'s Master Plan`,
+    );
+    if (!starterPlan) return error(reply, 500, 'STARTER_PLAN_CREATION_FAILED', 'The household was created but its starter plan could not be prepared.');
     await audit(store, scoped.actor, scoped.organizationId, 'client.created', 'client', client.id, { name: `${client.firstName} ${client.lastName}`.trim() });
+    await audit(store, scoped.actor, scoped.organizationId, 'plan.created', 'plan', starterPlan.id, { clientId: client.id, name: starterPlan.name, starter: true });
     return reply.status(201).send(toClientSummary(client));
   });
 
@@ -711,21 +740,42 @@ export async function buildApp(store: AppStore = createStore()) {
   // financial profile, its current plan (with versions) and the shared risk
   // profile. Switching households used to cost five sequential-ish requests.
   app.get('/api/v1/clients/:clientId/workspace', async (request, reply) => {
+    const startedAt = performance.now();
     const scoped = await requireOrganization(store, request, reply);
     if (!scoped) return;
     const { clientId } = parseIds(z.object({ clientId: idParam }), request.params);
     const client = await requireClientAccess(store, scoped, reply, clientId);
     if (!client) return;
-    const [profile, plans, riskProfile] = await Promise.all([
+    const accessAt = performance.now();
+    const [profile, existingPlans, riskProfile] = await Promise.all([
       store.getProfile(scoped.organizationId, clientId),
       store.listPlans(scoped.organizationId, clientId),
       store.getClientRiskProfile(scoped.organizationId, clientId),
     ]);
+    const workspaceDataAt = performance.now();
     if (!profile) return error(reply, 404, 'CLIENT_NOT_FOUND', 'Client was not found.');
+    // Give every household a starter plan within this response. This keeps a
+    // first opening to one request rather than loading, creating, and loading again.
+    // If an adviser later created a working plan, prefer that versioned plan
+    // to the untouched starter plan. Legacy records without a starter plan
+    // still receive one as a backwards-compatible fallback.
+    const activePlan = existingPlans.find((plan) => plan.currentVersionId) ?? existingPlans[0];
+    const starterPlan = activePlan ?? await store.createPlan(
+      scoped.organizationId,
+      clientId,
+      `${client.preferredName || client.firstName || 'Client'}'s Master Plan`,
+    );
+    const finishedAt = performance.now();
+    setServerTiming(reply, {
+      access: accessAt - startedAt,
+      workspace: workspaceDataAt - accessAt,
+      legacyPlan: finishedAt - workspaceDataAt,
+      total: finishedAt - startedAt,
+    });
     return {
       client: toClientSummary(client, profile),
       profile: { ...profile, netWorth: sumAmount(profile.assets) - sumAmount(profile.liabilities), totals: { assets: sumAmount(profile.assets), liabilities: sumAmount(profile.liabilities) } },
-      plan: plans[0] ? planResponse(plans[0]) : null,
+      plan: starterPlan ? planResponse(starterPlan) : null,
       riskProfile: riskProfile ? sharedRiskProfileResponse(riskProfile) : { data: null },
     };
   });

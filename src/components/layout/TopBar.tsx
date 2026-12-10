@@ -9,7 +9,6 @@ import { ThemeToggle } from '../ui/ThemeToggle';
 import { useCalculator } from '../../context/CalculatorContext';
 import { useAuth } from '../../context/AuthContext';
 
-import { ClientQuickSwitcher } from './ClientQuickSwitcher';
 
 interface TopBarProps {
   onMenuClick: () => void;
@@ -145,9 +144,6 @@ export const TopBar = ({ onMenuClick, mobileOpen }: TopBarProps) => {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5 ml-auto shrink-0 min-w-0">
-            {/* Active household switcher */}
-            <ClientQuickSwitcher />
-
             {/* Command palette trigger — quiet search pill */}
             <button
               type="button"

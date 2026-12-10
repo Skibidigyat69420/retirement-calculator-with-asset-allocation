@@ -296,8 +296,42 @@ export function fetchInrFxRates(): Promise<FxRatesResponse> {
   return request<FxRatesResponse>('/fx/rates');
 }
 
-export function listClients(): Promise<{ data: ClientSummary[] }> {
-  return request<{ data: ClientSummary[] }>('/clients');
+// The directory is read repeatedly while an adviser moves between a household
+// and its plan. Keep the compact list in memory so returning to Households is
+// instant, then refresh it quietly in the background.
+const clientDirectoryCache = new Map<string, { data: ClientSummary[]; fetchedAt: number }>();
+const clientDirectoryRequests = new Map<string, Promise<{ data: ClientSummary[] }>>();
+const CLIENT_DIRECTORY_PREFETCH_TTL_MS = 30_000;
+
+function clientDirectoryKey(): string {
+  return organizationId ?? 'anonymous';
+}
+
+export function peekClientDirectory(): ClientSummary[] | null {
+  return clientDirectoryCache.get(clientDirectoryKey())?.data ?? null;
+}
+
+export function listClients(options: { force?: boolean } = {}): Promise<{ data: ClientSummary[] }> {
+  const key = clientDirectoryKey();
+  const cached = clientDirectoryCache.get(key);
+  const pending = clientDirectoryRequests.get(key);
+  if (pending) return pending;
+  if (cached && !options.force) return Promise.resolve({ data: cached.data });
+
+  const next = request<{ data: ClientSummary[] }>('/clients')
+    .then((response) => {
+      clientDirectoryCache.set(key, { data: response.data, fetchedAt: Date.now() });
+      return response;
+    })
+    .finally(() => clientDirectoryRequests.delete(key));
+  clientDirectoryRequests.set(key, next);
+  return next;
+}
+
+export function prefetchClientDirectory(): void {
+  const cached = clientDirectoryCache.get(clientDirectoryKey());
+  if (cached && Date.now() - cached.fetchedAt < CLIENT_DIRECTORY_PREFETCH_TTL_MS) return;
+  void listClients({ force: true }).catch(() => undefined);
 }
 
 export function listClientDrafts(): Promise<{ data: ClientDraft[] }> {

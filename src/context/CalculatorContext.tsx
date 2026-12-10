@@ -36,7 +36,6 @@ import { useAuth } from './AuthContext';
 import {
   archiveFinancialResource,
   createFinancialResource,
-  createPlan,
   createPlanVersion,
   getClientRiskProfile,
   loadClientWorkspace,
@@ -51,6 +50,7 @@ import {
   fetchInrFxRates,
 } from '../lib/api';
 import { getActiveCRMClient, saveCRMClient } from '../lib/crm';
+import { measureAfterPaint } from '../lib/performance';
 
 export interface ToastNotification {
   id: string;
@@ -129,6 +129,8 @@ interface CalculatorContextType {
   customCategoryReturns: Partial<Record<AssetCategory, number>>;
   setCustomCategoryReturns: React.Dispatch<React.SetStateAction<Partial<Record<AssetCategory, number>>>>;
   activeAssumptionSourceLabel: string;
+  isHouseholdLoading: boolean;
+  beginHouseholdSwitch: () => void;
 }
 
 const CalculatorContext = createContext<CalculatorContextType | undefined>(undefined);
@@ -466,6 +468,8 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
   const [manualTargets, setManualTargetsState] = useState<Record<AssetCategory, number> | null>(() => loadManualTargets());
   const [manualAllocationPolicy, setManualAllocationPolicyState] = useState<ManualAllocationPolicy | null>(() => loadManualAllocationPolicy());
   const [activeClientId, setActiveClientId] = useState<string | null>(() => localStorage.getItem('stw.activeClientId'));
+  const [isHouseholdLoading, setIsHouseholdLoading] = useState(false);
+  const beginHouseholdSwitch = useCallback(() => setIsHouseholdLoading(true), []);
   const [decisionHistory, setDecisionHistory] = useState<DecisionLogEntry[]>(() =>
     loadDecisionHistory(localStorage.getItem('stw.activeClientId')),
   );
@@ -527,6 +531,7 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     if (!backendEnabled || !activeClientId) return;
+    const finishWorkspaceMeasure = measureAfterPaint('soundthesis:household-workspace-render');
     const clientId = activeClientId;
     let cancelled = false;
     const remembered = workspaceViewsRef.current.get(clientId);
@@ -535,6 +540,8 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
     if (instant) {
       applyWorkspaceView(instant);
       backendHydratingRef.current = false;
+      setIsHouseholdLoading(false);
+      finishWorkspaceMeasure();
     } else {
       backendHydratingRef.current = true;
       backendLoadedRef.current = false;
@@ -542,22 +549,12 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       backendCashflowIdsRef.current = {};
       sharedRiskProfileRef.current = null;
       appliedViewRef.current = null;
+      setIsHouseholdLoading(true);
     }
 
     (async () => {
       try {
-        let workspace = await loadClientWorkspace(clientId);
-        if (!workspace.plan) {
-          try {
-            await createInitialPlanOnce(
-              clientId,
-              `${workspace.client.preferredName || workspace.client.firstName || 'Client'}'s Master Plan`,
-            );
-            workspace = await loadClientWorkspace(clientId);
-          } catch (e) {
-            console.warn('Could not auto-initialize client plan on backend:', e);
-          }
-        }
+        const workspace = await loadClientWorkspace(clientId);
         if (cancelled) return;
         const fresh = buildWorkspaceView(workspace);
         if (instant && fresh.serverKey === serverKeyRef.current) return;
@@ -578,6 +575,7 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
           return;
         }
         applyWorkspaceView(fresh);
+        finishWorkspaceMeasure();
       } catch (error) {
         if (!cancelled && error instanceof ApiRequestError && (error.status === 404 || error.status === 403)) {
           // The remembered household no longer exists or is no longer
@@ -600,7 +598,11 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
         }
         if (!cancelled) console.warn('Could not hydrate the selected client from the backend:', error);
       } finally {
-        if (!cancelled) backendHydratingRef.current = false;
+        if (!cancelled) {
+          backendHydratingRef.current = false;
+          setIsHouseholdLoading(false);
+          finishWorkspaceMeasure();
+        }
       }
     })();
 
@@ -1607,6 +1609,8 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       customCategoryReturns,
       setCustomCategoryReturns,
       activeAssumptionSourceLabel,
+      isHouseholdLoading,
+      beginHouseholdSwitch,
     }),
     [
       linkedInputs,
@@ -1665,6 +1669,8 @@ export const CalculatorProvider = ({ children }: { children: React.ReactNode }) 
       customCategoryReturns,
       setCustomCategoryReturns,
       activeAssumptionSourceLabel,
+      isHouseholdLoading,
+      beginHouseholdSwitch,
     ],
   );
 
@@ -1731,17 +1737,4 @@ function buildVersionSnapshot(
 function versionKey(snapshot: Record<string, unknown>, assumptionSet: AssumptionSet): string {
   const { fetchedAt: _fetchedAt, fxFetchedAt: _fxFetchedAt, ...assumptionContent } = assumptionSet;
   return JSON.stringify({ snapshot, assumptions: assumptionContent });
-}
-
-// A household with no plan gets one on first open. Share the in-flight request
-// so a remount (React StrictMode, quick client switches) cannot create two.
-const initialPlanRequests = new Map<string, Promise<string>>();
-function createInitialPlanOnce(clientId: string, name: string): Promise<string> {
-  let request = initialPlanRequests.get(clientId);
-  if (!request) {
-    request = createPlan(clientId, { name }).then((plan) => plan.id);
-    initialPlanRequests.set(clientId, request);
-    request.catch(() => initialPlanRequests.delete(clientId));
-  }
-  return request;
 }

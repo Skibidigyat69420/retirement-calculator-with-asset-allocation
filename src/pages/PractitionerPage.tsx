@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, ChevronRight, Download, LayoutGrid, List, RefreshCw, Search, UserPlus, Users, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCalculator } from '../context/CalculatorContext';
-import { ApiRequestError, createClient, exportClientBundle, listClients, type ClientSummary } from '../lib/api';
+import { ApiRequestError, createClient, exportClientBundle, listClients, peekClientDirectory, prefetchClientWorkspace, type ClientSummary } from '../lib/api';
 import { formatCurrencyCompact } from '../lib/formatters';
+import { measureAfterPaint } from '../lib/performance';
 import { PracticeSnapshot } from '../components/practitioner/PracticeSnapshot';
 
 import { setActiveCRMClient } from '../lib/crm';
@@ -23,9 +24,10 @@ export function PractitionerPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { ready, user } = useAuth();
-  const { updateClient } = useCalculator();
-  const [clients, setClients] = useState<ClientSummary[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { updateClient, beginHouseholdSwitch } = useCalculator();
+  // Render the last directory response as soon as the adviser comes back to
+  // this tab. The effect below refreshes it without blocking the list.
+  const [clients, setClients] = useState<ClientSummary[]>(() => peekClientDirectory() ?? []);
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'grid' | 'list'>('list');
   const [loading, setLoading] = useState(false);
@@ -46,15 +48,16 @@ export function PractitionerPage() {
     setSearchParams({}, { replace: true });
   }, [searchParams, setSearchParams]);
 
-  const loadClients = useCallback(async () => {
-    setLoading(true); setError(null);
+  const loadClients = useCallback(async (force = true) => {
+    const finishMeasure = measureAfterPaint('soundthesis:household-directory-render');
+    const hasDirectory = Boolean(peekClientDirectory());
+    setLoading(!hasDirectory); setError(null);
     try {
-      const response = await listClients();
+      const response = await listClients({ force });
       // The API has already applied organisation and assignment access rules.
       // Do not merge sample drafts into a live practice directory.
       const directory = response.data;
       setClients(directory);
-      setSelectedId((current) => current ?? directory[0]?.id ?? null);
       const activeId = localStorage.getItem('stw.activeClientId');
       if (activeId && !directory.some((client) => client.id === activeId)) {
         if (directory[0]) setActiveCRMClient(directory[0].id);
@@ -62,15 +65,13 @@ export function PractitionerPage() {
       }
     } catch (cause) {
       setError(cause instanceof ApiRequestError ? cause.message : 'Could not load the client database.');
-    } finally { setLoading(false); }
+    } finally { setLoading(false); finishMeasure(); }
   }, []);
 
   useEffect(() => { if (ready) void loadClients(); }, [ready, loadClients]);
 
   const filtered = useMemo(() => clients.filter((client) => client.name.toLowerCase().includes(query.toLowerCase()) || client.assignedPractitioners.some((advisor) => advisor.fullName?.toLowerCase().includes(query.toLowerCase()))), [clients, query]);
   const attentionCount = useMemo(() => clients.filter((client) => client.status && client.status.toLowerCase() !== 'active').length, [clients]);
-  const selected = clients.find((client) => client.id === selectedId) ?? filtered[0] ?? null;
-
   const handleExport = async (client: ClientSummary) => {
     setExporting(client.id);
     try { await exportClientBundle(client.id, client.name); } catch (cause) { setError(cause instanceof ApiRequestError ? cause.message : 'Export failed.'); } finally { setExporting(null); }
@@ -81,10 +82,18 @@ export function PractitionerPage() {
     setAddOpen(true);
   };
 
-  const selectClient = (client: ClientSummary) => {
-    setSelectedId(client.id);
+  const openClientWorkspace = (client: ClientSummary) => {
+    if (user) {
+      beginHouseholdSwitch();
+      prefetchClientWorkspace(client.id);
+    }
     setActiveCRMClient(client.id);
     if (!user) updateClient({ name: client.name });
+    navigate('/master-plan');
+  };
+
+  const warmClientWorkspace = (clientId: string) => {
+    if (user) prefetchClientWorkspace(clientId);
   };
 
   const submitNewClient = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -101,7 +110,6 @@ export function PractitionerPage() {
         phone: newClient.phone.trim() || undefined,
       });
       await loadClients();
-      setSelectedId(created.id);
       setActiveCRMClient(created.id);
       // Do not call CalculatorContext.updateClient here. Its callback closes
       // over the previously active client ID until React processes the
@@ -116,12 +124,6 @@ export function PractitionerPage() {
       creatingRef.current = false;
       setCreating(false);
     }
-  };
-
-  const openClientWorkspace = async (clientId: string) => {
-    const client = clients.find((item) => item.id === clientId);
-    if (client) await selectClient(client);
-    else setActiveCRMClient(clientId);
   };
 
   if (!ready) return <div className="directory-loading">Restoring your practice desk…</div>;
@@ -140,49 +142,13 @@ export function PractitionerPage() {
 
       <section className="directory-toolbar"><div className="directory-toolbar-title"><h2>All households <span>{filtered.length}</span></h2></div><div className="directory-controls"><label className="directory-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search households" aria-label="Search households" /></label><div className="directory-view-toggle" aria-label="Directory view"><button className={view === 'grid' ? 'active' : ''} onClick={() => setView('grid')} aria-label="Grid view" aria-pressed={view === 'grid'}><LayoutGrid size={16} /></button><button className={view === 'list' ? 'active' : ''} onClick={() => setView('list')} aria-label="List view" aria-pressed={view === 'list'}><List size={16} /></button></div></div></section>
 
-      {selected && (
-        <aside className="client-selected-banner" aria-label={`Actions for ${selected.name}`}>
-          <div className="client-selected-banner-left">
-            <span className="client-avatar">{initials(selected.name)}</span>
-            <div>
-              <div className="client-selected-title-row">
-                <h2>{selected.name}</h2>
-                <span className="client-status"><i /> {statusLabel(selected.status)}</span>
-              </div>
-              <p className="client-selected-advisor">{selected.assignedPractitioners[0]?.fullName ?? 'Lead Adviser'}</p>
-            </div>
-          </div>
-
-          <div className="client-selected-banner-stats">
-            <div>
-              <span>Net worth</span>
-              <strong>{formatCurrencyCompact(selected.financialSummary.netWorth)}</strong>
-            </div>
-            <div>
-              <span>Investable assets</span>
-              <strong>{formatCurrencyCompact(selected.financialSummary.investableAssets)}</strong>
-            </div>
-            <div>
-              <span>Liabilities</span>
-              <strong>{formatCurrencyCompact(selected.financialSummary.totalLiabilities)}</strong>
-            </div>
-          </div>
-
-          <div className="client-selected-banner-actions">
-            <Link to="/master-plan" onClick={() => openClientWorkspace(selected.id)} className="client-action-primary">
-              Open plan <ArrowUpRight size={14} />
-            </Link>
-          </div>
-        </aside>
-      )}
-
       <div className="client-workspace-full">
         <section className="client-results" aria-label="Client list">
           {error && <div className="directory-error">{error}</div>}
           {loading && clients.length === 0 && <div className="directory-empty">Loading clients…</div>}
           {!loading && !error && filtered.length === 0 && <div className="directory-empty"><Users size={26} /><h3>{clients.length ? 'No clients match this search' : 'Start your client list'}</h3><p>{clients.length ? 'Clear the search or add another client.' : 'Add the first real household to begin planning.'}</p>{!clients.length && <div className="directory-empty-actions"><button type="button" onClick={handleAddClient}>Add a client</button></div>}</div>}
-          {view === 'grid' && filtered.length > 0 && <div className="client-grid">{filtered.map((client, index) => <ClientCard key={client.id} client={client} index={index} selected={selected?.id === client.id} onSelect={() => selectClient(client)} onExport={() => void handleExport(client)} exporting={exporting === client.id} />)}</div>}
-          {view === 'list' && filtered.length > 0 && <div className="client-table"><div className="client-table-head"><span>Client</span><span>Portfolio</span><span>Coverage</span><span>Status</span><span /></div>{filtered.map((client, index) => <ClientRow key={client.id} client={client} index={index} selected={selected?.id === client.id} onSelect={() => selectClient(client)} />)}</div>}
+          {view === 'grid' && filtered.length > 0 && <div className="client-grid">{filtered.map((client, index) => <ClientCard key={client.id} client={client} index={index} onSelect={() => openClientWorkspace(client)} onWarm={() => warmClientWorkspace(client.id)} onExport={() => void handleExport(client)} exporting={exporting === client.id} />)}</div>}
+          {view === 'list' && filtered.length > 0 && <div className="client-table"><div className="client-table-head"><span>Client</span><span>Portfolio</span><span>Coverage</span><span>Status</span><span /></div>{filtered.map((client, index) => <ClientRow key={client.id} client={client} index={index} onSelect={() => openClientWorkspace(client)} onWarm={() => warmClientWorkspace(client.id)} />)}</div>}
         </section>
       </div>
 
@@ -205,12 +171,12 @@ export function PractitionerPage() {
   );
 }
 
-function ClientCard({ client, selected, onSelect, onExport, exporting }: { client: ClientSummary; index?: number; selected: boolean; onSelect: () => void; onExport: () => void; exporting: boolean }) {
-  return <article className={`client-card ${selected ? 'selected' : ''}`}><button type="button" className="client-card-select" onClick={onSelect} aria-pressed={selected} aria-label={`Select ${client.name}`}><div className="client-card-top"><span className="client-avatar">{initials(client.name)}</span><span className="client-status"><i /> {statusLabel(client.status)}</span></div><h3>{client.name}</h3><p className="client-card-email">{client.assignedPractitioners[0]?.fullName ?? 'Advisor relationship'}</p><div className="client-card-value"><span>Net worth</span><strong>{formatCurrencyCompact(client.financialSummary.netWorth)}</strong></div><div className="client-card-bottom"><span className="client-tag">{client.name.split(' ')[0]} plan</span><ChevronRight size={16} /></div></button><button className="client-card-export" onClick={() => onExport()} disabled={exporting} aria-label={`Export ${client.name}`}><Download size={14} /></button></article>;
+function ClientCard({ client, onSelect, onWarm, onExport, exporting }: { client: ClientSummary; index?: number; onSelect: () => void; onWarm: () => void; onExport: () => void; exporting: boolean }) {
+  return <article className="client-card"><button type="button" className="client-card-select" onClick={onSelect} onMouseEnter={onWarm} onFocus={onWarm} aria-label={`Open ${client.name} household`}><div className="client-card-top"><span className="client-avatar">{initials(client.name)}</span><span className="client-status"><i /> {statusLabel(client.status)}</span></div><h3>{client.name}</h3><p className="client-card-email">{client.assignedPractitioners[0]?.fullName ?? 'Advisor relationship'}</p><div className="client-card-value"><span>Net worth</span><strong>{formatCurrencyCompact(client.financialSummary.netWorth)}</strong></div><div className="client-card-bottom"><span className="client-tag">Open household</span><ChevronRight size={16} /></div></button><button className="client-card-export" onClick={() => onExport()} disabled={exporting} aria-label={`Export ${client.name}`}><Download size={14} /></button></article>;
 }
 
-function ClientRow({ client, selected, onSelect }: { client: ClientSummary; index?: number; selected: boolean; onSelect: () => void }) {
-  return <button className={`client-row ${selected ? 'selected' : ''}`} onClick={onSelect} aria-pressed={selected}><span className="client-row-name"><span className="client-avatar small">{initials(client.name)}</span><span><strong>{client.name}</strong><small>{client.assignedPractitioners[0]?.fullName ?? 'Assigned relationship'}</small></span></span><strong>{formatCurrencyCompact(client.financialSummary.netWorth)}</strong><span>{statusLabel(client.assignedPractitioners[0]?.assignmentRole ?? 'primary')}</span><span className="client-status"><i /> {statusLabel(client.status)}</span><ChevronRight size={16} /></button>;
+function ClientRow({ client, onSelect, onWarm }: { client: ClientSummary; index?: number; onSelect: () => void; onWarm: () => void }) {
+  return <button className="client-row" onClick={onSelect} onMouseEnter={onWarm} onFocus={onWarm} aria-label={`Open ${client.name} household`}><span className="client-row-name"><span className="client-avatar small">{initials(client.name)}</span><span><strong>{client.name}</strong><small>{client.assignedPractitioners[0]?.fullName ?? 'Assigned relationship'}</small></span></span><strong>{formatCurrencyCompact(client.financialSummary.netWorth)}</strong><span>{statusLabel(client.assignedPractitioners[0]?.assignmentRole ?? 'primary')}</span><span className="client-status"><i /> {statusLabel(client.status)}</span><ChevronRight size={16} /></button>;
 }
 
 function statusLabel(status?: string | null) {

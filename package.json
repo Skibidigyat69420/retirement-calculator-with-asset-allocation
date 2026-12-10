@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "test:qa": "node scripts/headless-qa.js",
     "test:unit": "npx tsx --test tests/**/*.test.ts",
-    "test:ui": "vitest run src/components/layout/ClientQuickSwitcher.test.tsx src/components/ui/Repeater.test.tsx",
+    "test:ui": "vitest run src/components/ui/Repeater.test.tsx",
     "fetch:data": ".venv/bin/python scripts/fetch_historical.py",
     "fetch:yahoo": ".venv/bin/python scripts/fetch_historical.py",
     "test:onboarding:ui": "node scripts/test-onboarding-ui.mjs"

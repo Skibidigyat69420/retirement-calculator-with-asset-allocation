@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, PanelLeftClose, PanelLeftOpen, X, ArrowLeftRight } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
+import { prefetchClientDirectory } from '../../lib/api';
 import { chapterMenuItems, chapterNavItems, navItems, type ChapterNavItem, type NavItem } from './navItems';
 import { BrandLogo } from './BrandMark';
 
@@ -30,11 +31,16 @@ const NavLink = ({ item, collapsed, onClick, active: activeOverride, }: NavLinkP
   const location = useLocation();
   const Icon = item.icon;
   const active = activeOverride ?? location.pathname === item.path;
+  const warmDestination = () => {
+    if (item.path === '/clients') prefetchClientDirectory();
+  };
 
   const link = (
     <Link
       to={item.path}
       onClick={onClick}
+      onMouseEnter={warmDestination}
+      onFocus={warmDestination}
       aria-current={active ? 'page' : undefined}
       title={collapsed ? item.label : undefined}
           className={cn(
